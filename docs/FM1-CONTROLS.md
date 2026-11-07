@@ -550,7 +550,6 @@ TRIG (HOME, second): the step's own settings (note, length, velocity, resets), t
 
 | Item | Label | Name | What it does |
 |---|---|---|---|
-| `pitch` | P/T | Pitch | Transposes the track, -24 to +24 semitones; on TRIG it is the step's note. P-lockable. In TAPE it is speed too; VARI ignores it. |
 | `slice_index` | SLIC | Slice | Which slice the track or step plays, 1 to 32. P-lockable per step. |
 | `slice_play_mode` | PLAY | Slice play mode | 1SHOT (to the end), HOLD (while the note lasts), LOOP, CONT (on past the slice), PONG (back and forth) or CLOOP (continue, looping). P-lockable. |
 | `slice_reverse` | SREV | Slice reverse | Plays slices backwards. P-lockable. |
@@ -577,6 +576,7 @@ LOOP ENGINE (HOME, first; the power-on mode): the track's sound source - pitch, 
 | Item | Label | Name | What it does |
 |---|---|---|---|
 | `machine` | MACH | Machine | What the track plays: LOOP, TRIG, SLICE, RAZOR, S.POLY, R.POLY, NEIGH (the left track) or INPUT (the live input). A setting, not p-lockable. |
+| `pitch` | P/T | Pitch | Transposes the track, -24 to +24 semitones; on TRIG it is the step's note. P-lockable. In TAPE it is speed too; VARI ignores it. |
 | `sample_slot` | SLOT | Sample slot | Which of the 128 pool slots the track plays; OFF (the default) plays nothing. Only you set it (here, PRESETS or POOL's ASSIGN): loading a file never does. Tracks sharing a slot share its sample and its file settings. |
 | `loop_start` | STRT | Loop start | Where the loop region starts, 0 to 128 across the Range. P-lockable (a step can play its own region). |
 | `loop_end` | END | Loop end | Where the loop region ends, 0 to 128 across the Range. P-lockable (a step can play its own region). |

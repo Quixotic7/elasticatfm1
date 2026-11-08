@@ -37,6 +37,14 @@ static double swing_ratio(const ec_seq_t *s)
 int ec_seq_pattern_steps(const ec_seq_t *s, int t) { return clampi(iv(ptr(s, t)->v, EC_P_PATTERN_STEPS), 1, EC_MAXSTEPS); }
 
 double ec_seq_step_beats(const ec_seq_t *s, int t) { return t >= 0 && t < EC_NTRACK ? bps(s, t) : 0.25; }   /* 0.6.59 */
+/* 0.6.94: the track's position in steps (fractional) at `beats`, from its rate's origin (0.6.88) */
+double ec_seq_position_f(const ec_seq_t *s, int t, double beats)
+{
+    const double b = bps(s, t);
+    if (t < 0 || t >= EC_NTRACK || b <= 0)
+        return 0;
+    return (beats - s->tr[t].org_beats) / b + s->tr[t].org_pos;
+}
 
 int64_t ec_seq_position_at(const ec_seq_t *s, int t, double beats)
 {
@@ -240,10 +248,10 @@ static void chord_voices(ec_seq_t *s, int t, const ec_step_t *rec, uint64_t note
     const int n = rec && iv(v, EC_P_TRIG_POLY) == 2 && iv(v, EC_P_MACHINE) == EC_MACH_LOOP_TRIG ? ec_step_notes(rec, nt)
                                                                                                : 0;
     int k;
-    for (k = 1; k < n; k++)
-        chord_voice(s, t, k + 1, field(rec, v, EC_P_LOOP_START), field(rec, v, EC_P_LOOP_END),
-                    field(rec, v, EC_P_PITCH) + nt[k], field(rec, v, EC_P_VELOCITY),
-                    (int)(note > 0x7FFFFFFF ? 0x7FFFFFFF : note));
+    for (k = 1; k < n; k++)                        /* 0.6.94 (QA C3): the distance from the chord's first note (the
+                                                    * engine adds the track's pitch: PITCH, scenes, mods follow) */
+        chord_voice(s, t, k + 1, field(rec, v, EC_P_LOOP_START), field(rec, v, EC_P_LOOP_END), nt[k] - nt[0],
+                    field(rec, v, EC_P_VELOCITY), (int)(note > 0x7FFFFFFF ? 0x7FFFFFFF : note));
 }
 
 /* 0.6.82: a live KEYBOARD key past the first on a POLY TRIG track: its own voice while held (slot 9 + its index) */
@@ -253,8 +261,8 @@ void ec_seq_chord_key(ec_seq_t *s, int t, int slot, float semis, int pressed, fl
     if (t < 0 || t >= EC_NTRACK || slot < 1 || slot > 32)
         return;
     v = ptr(s, t)->v;
-    if (pressed)
-        chord_voice(s, t, slot, v[EC_P_LOOP_START], v[EC_P_LOOP_END], ec_seq_value(s, t, EC_P_PITCH) + semis, vel,
+    if (pressed)                                   /* 0.6.94: its distance from the track's sounding note */
+        chord_voice(s, t, slot, v[EC_P_LOOP_START], v[EC_P_LOOP_END], semis - ec_seq_value(s, t, EC_P_NOTE), vel,
                     (int)(60.0 * s->fs));
     else {
         ec_event_t e = ev0(EC_EV_CHORD_OFF, t);
@@ -717,6 +725,22 @@ static void restart_clock(ec_seq_t *s)
     }
 }
 
+/* 0.6.88 (owner): a RATE change keeps the playhead where it is: the new rate counts on from the position reached
+ * (0.6.94, QA C8: a direct pattern jump to another rate too) */
+static void rate_rebase(ec_seq_t *s)
+{
+    int t;
+    for (t = 0; t < EC_NTRACK; t++) {
+        ec_seq_track_t *st = &s->tr[t];
+        const double b = bps(s, t), beats = ec_seq_beats(s);
+        if (st->org_bps > 0 && b > 0 && fabs(b - st->org_bps) > 1e-12) {
+            st->org_pos += (beats - st->org_beats) / st->org_bps;
+            st->org_beats = beats;
+        }
+        st->org_bps = b;
+    }
+}
+
 static void load_pattern(ec_seq_t *s, int idx, int restart)
 {
     int t;
@@ -727,11 +751,13 @@ static void load_pattern(ec_seq_t *s, int idx, int restart)
     ec_e5_pattern_loaded(s);                       /* E5: the pattern's BPM, the scenes re-applied */
     if (s->playing && restart)
         restart_clock(s);
-    else if (s->playing)
+    else if (s->playing) {
+        rate_rebase(s);                            /* 0.6.94 (QA C8): the new pattern's rates from the step reached */
         for (t = 0; t < EC_NTRACK; t++) {    /* direct jump: keep the clock, fold the index into the new length */
             if (s->tr[t].position >= 0)
                 anchor(s, t, s->tr[t].position);
         }
+    }
 }
 
 static int on_global_boundary(ec_seq_t *s)
@@ -1231,16 +1257,7 @@ void ec_seq_timing_changed(ec_seq_t *s)
     int t;
     if (!s->playing && !s->paused)
         return;
-    for (t = 0; t < EC_NTRACK; t++) {               /* 0.6.88 (owner): a RATE change keeps the playhead where it is:
-                                                    * the new rate counts on from the position reached */
-        ec_seq_track_t *st = &s->tr[t];
-        const double b = bps(s, t), beats = ec_seq_beats(s);
-        if (st->org_bps > 0 && b > 0 && fabs(b - st->org_bps) > 1e-12) {
-            st->org_pos += (beats - st->org_beats) / st->org_bps;
-            st->org_beats = beats;
-        }
-        st->org_bps = b;
-    }
+    rate_rebase(s);
     for (t = 0; t < EC_NTRACK; t++)
         if (s->tr[t].position >= 0) {
             anchor(s, t, ec_seq_position_at(s, t, ec_seq_beats(s)));

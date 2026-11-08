@@ -55,12 +55,18 @@ static void rec_off(const char *msg)
 #define CAP_MAX 128                              /* (pattern_steps' range) */
 
 /* 0.6.59: CAPTURE's take ends: the track's length where the playhead got to (the nearest step boundary, 1 .. 128) */
-static int cap_end(void)
+static int cap_end(uint32_t at_ms)
 {
     const int t = P->lr_cap_track;
-    const double b = ec_seq_step_beats(&A->seq, t);
     float *v = ec_project_track(&A->proj, t)->v;
-    int n = b > 0 ? (int)floor(ec_seq_beats(&A->seq) / b + 0.5) : 1;
+    /* 0.6.94 (QA P3): where the playhead was when the key went down (REC acts on its release: a hold is its setup) */
+    const double back = A->ms > at_ms ? (double)(A->ms - at_ms) / 1000.0 * A->seq.bpm / 60.0 : 0.0;
+    double beats = ec_seq_beats(&A->seq) - back;
+    int n;
+    if (beats < 0)
+        beats = 0;
+    n = (int)floor(ec_seq_position_f(&A->seq, t, beats) + 0.5);   /* 0.6.94 (QA C1): from the
+                                                    * rate's origin (a RATE change during the take) */
     n = clampi(n, 1, CAP_MAX);
     v[EC_P_PATTERN_STEPS] = (float)n;
     P->lr_cap = 0;
@@ -74,7 +80,7 @@ void ec_liverec_toggle(void)
 {
     if (P->lr_on && P->lr_cap) {                   /* 0.6.59: CAPTURE: the take's length, and it loops from step 1 */
         char b[20];
-        const int n = cap_end();
+        const int n = cap_end(P->rec_ms);          /* (REC: from its press) */
         snprintf(b, sizeof b, "CAPTURED %d", n);
         rec_off(b);
         ec_seq_stop(&A->seq);
@@ -123,7 +129,7 @@ void ec_liverec_stop(void)
 {
     if (P->lr_on && P->lr_cap) {                   /* 0.6.59: PLAY in a CAPTURE take: its length, then the stop */
         char b[20];
-        snprintf(b, sizeof b, "CAPTURED %d", cap_end());
+        snprintf(b, sizeof b, "CAPTURED %d", cap_end(A->ms));   /* (PLAY acts on its press) */
         rec_off(b);
         return;
     }

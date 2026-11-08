@@ -1534,6 +1534,14 @@ void ec_app_tick(const ec_input_t *in)
             A->step_held = 0;
             A->redraw = 1;
         }
+        {                                          /* 0.6.94 (QA P4): KEYBOARD's target step too (a note entered past
+                                                    * the end was lost) */
+            const int len = ec_seq_pattern_steps(&A->seq, A->track);
+            if (A->pn.target > len && len > 0 && !A->pn.lr_cap) {   /* (a CAPTURE take grows the length) */
+                ec_lp_target_to(len);
+                A->redraw = 1;
+            }
+        }
     }
     {   /* 0.6.50: a live matrix route on the track shown: its bars and pictures move, so the screen follows */
         const float *tv0 = ec_project_track(&A->proj, A->track)->v;

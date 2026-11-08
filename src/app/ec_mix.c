@@ -205,8 +205,11 @@ void ec_pages_black_up(int key)
                                                     * up to it (all 8 reachable) */
         float *v = ec_app_params(A);
         char b[16];
+        const uint16_t m0 = ec_e5_page_loop_mask(&A->proj, A->track, pages);
         ec_app_undo_track("PAGES", 0x9A6E5u);
         v[EC_P_PATTERN_STEPS] = (float)((i + 1) * 16);
+        /* 0.6.94 (QA P2): the added pages join the loop (a muted page kept the mask to the old pages) */
+        ec_e5_set_page_loop(&A->proj, A->track, (uint16_t)(m0 | (((1u << (i + 1)) - 1u) & ~((1u << pages) - 1u))), i + 1);
         ec_seq_timing_changed(&A->seq);
         ec_seq_touch(&A->seq, A->track);
         ec_app_mark_dirty();

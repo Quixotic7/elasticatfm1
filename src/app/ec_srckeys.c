@@ -585,6 +585,10 @@ int ec_src_knob(int role, int det)
             zoom(det);
         return 1;
     }
+    if (ec_lp_b11_held() && role == EC_E_K3) {    /* 0.6.94 (QA P1): B11 held: K3 does nothing (no hidden edit) */
+        ec_lp_b11_used();
+        return 1;
+    }
     if (ec_lp_b11_held() && role == EC_E_PRESETS) /* 0.6.86 (owner): B11 held: PRESETS = K1 (LENGTH), ALGO = K2 (RATE) */
         role = EC_E_K1;
     else if (ec_lp_b11_held() && role == EC_E_ALGO)

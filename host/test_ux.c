@@ -1799,8 +1799,12 @@ static void test_kb_rec(void)
     run(50);
     for (i = 0; i < 7; i++)
         n += tr->steps[i].trig;
-    CHECK(A->pn.target == 7 && n == 2 && !tr->steps[6].trig, "REC with a target: the notes where played (%d trigs, step 7 "
-          "%s), the target untouched (%d)", n, tr->steps[6].trig ? "written" : "empty", A->pn.target);
+    {                                              /* (0.6.94, QA P4: a target past the take's length is clamped) */
+        const int len = ec_seq_pattern_steps(&A->seq, A->track);
+        CHECK(A->pn.target == (len < 7 ? len : 7) && n == 2 && !tr->steps[6].trig,
+              "REC with a target: the notes where played (%d trigs, step 7 %s), the target not moved by the notes (%d, "
+              "length %d)", n, tr->steps[6].trig ? "written" : "empty", A->pn.target, len);
+    }
     for (i = 0; i < 7 && !tr->steps[i].trig; i++)
         ;
     ec_lp_target_to(i + 1);                        /* the first recorded step selected */
@@ -2062,6 +2066,22 @@ static void test_chords(void)
     key(0, wkey(7), 0);
     key(0, wkey(5), 0);
     run_audio(400);
+    for (i = 0; i < 16; i++)                       /* 0.6.94 (QA C2): playing steps, a live chord key's note stays */
+        ec_project_track(&A->proj, A->track)->steps[i].trig = 1;
+    ec_seq_touch(&A->seq, A->track);
+    press(FM1P_B_PLAY, 40);
+    run_audio(200);
+    key(0, wkey(5), 1);
+    run_audio(30);
+    key(0, wkey(7), 1);
+    run_audio(900);                                /* (several steps fire meanwhile) */
+    ec_dsp_track_status(A->dsp, A->track, &st);
+    CHECK(st.chord_voices == 1, "playing: a held chord key's note survives the steps firing (%d)", st.chord_voices);
+    key(0, wkey(7), 0);
+    key(0, wkey(5), 0);
+    press(FM1P_B_PLAY, 40);
+    run_audio(400);
+    clear_steps();
     v[EC_P_TRIG_POLY] = 1;
     v[EC_P_MACHINE] = EC_MACH_LOOP;
     ec_seq_touch(&A->seq, A->track);
@@ -2288,6 +2308,43 @@ static void test_file_memory(void)
     press(FM1P_B_HOME, 40);
 }
 
+/* 0.6.94 (QA P1, P2, P4): B11 + K3 edits nothing; growing past the end with a muted page puts the new pages in the
+ * loop; KEYBOARD's target follows a shorter length */
+static void test_qa094(void)
+{
+    float *v;
+    uint16_t m;
+    ec_pn_goto(EC_CAT_SRC, ec_src_loop_page());
+    ec_pn_select_target(0);
+    v = ec_app_params(A);
+    v[EC_P_MACHINE] = EC_MACH_LOOP;
+    v[EC_P_PATTERN_STEPS] = 48;
+    v[EC_P_LOOP_START] = 0;
+    ec_e5_set_page_loop(&A->proj, A->track, 0x5, 3);   /* page 2 muted */
+    ec_seq_touch(&A->seq, A->track);
+    key(1, bkey(11), 1);
+    run(450);
+    turn(FM1P_E_K3, 3);
+    CHECK(v[EC_P_LOOP_START] == 0, "B11 + K3: nothing edited (START %g)", v[EC_P_LOOP_START]);
+    tapkey(1, bkey(5), 40);                        /* past the end, page 2 muted */
+    m = ec_e5_page_loop_mask(&A->proj, A->track, 5);
+    CHECK(v[EC_P_PATTERN_STEPS] == 80 && m == 0x1d, "B11 + B5 past the end: pages 4-5 join the loop, page 2 stays muted "
+          "(mask %x)", m);
+    key(1, bkey(11), 0);
+    run(50);
+    to(EC_MODE_KEYBOARD);
+    ec_lp_target_to(70);
+    v[EC_P_PATTERN_STEPS] = 48;
+    ec_seq_touch(&A->seq, A->track);
+    run(50);
+    CHECK(A->pn.target == 48, "KEYBOARD: the target follows a shorter length (%d)", A->pn.target);
+    ec_lp_target_to(0);
+    ec_e5_set_page_loop(&A->proj, A->track, 0, 1);
+    v[EC_P_PATTERN_STEPS] = 16;
+    A->step_page = 0;
+    ec_seq_touch(&A->seq, A->track);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -2343,6 +2400,7 @@ int main(int argc, char **argv)
     test_b11_pages();
     test_fx_092();
     test_file_memory();
+    test_qa094();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

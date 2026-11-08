@@ -1719,3 +1719,21 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   stop), but no longer forgets the editor: left from that BROWSE untouched, FILE opens the editor again once stopped.
 - FX EFFECTS: ALGO changes the shown slot's level without the takeover pop-up (the page shows it).
 - test_ux test_file_memory, test_fx_092.
+
+## 90. 0.6.94: the QA pass's B findings (2026-11-07; results/qa-0.6.93/REPORT.md)
+
+- C2: a live chord key's note (POLY TRIG, a key past the first) plays while held; a sequenced trig ends only the last
+  sequenced chord's notes (chord_off -2: slots 2..8).
+- C3: a chord's notes follow the track's pitch: the events carry each note's distance from the chord's first note
+  (live: from the track's sounding note) and the copy plays at the track's pitch (PITCH, scenes, the crossfader,
+  PITCH mods, its note) + that distance.
+- C4: a chord copy of a SPECTRAL FREEZE / FORMANT track plays as TAPE (as §87 said).
+- C5: a copy skips the warp post stage's 512 KB delay line (cleared only when the track's mode uses it) and the two
+  inserts: the chord onset's cost about halves (8 notes: 299 -> 137 µs a block natively; a 2.9 ms block). The
+  device's CPU with 8-note chords is still to be measured.
+- C8: a DIRECT JUMP to a pattern with another RATE rebases the rate origin (the track no longer goes silent).
+- C1 / P3: CAPTURE's take length counts from the rate's origin (a RATE change during the take) and from REC's press
+  (it acts on the release: the take came out a step long on a boundary).
+- P1: B11 held + K3 does nothing (it made a hidden edit). P2: B11 + a page past the end puts the added pages in the
+  loop even with a page muted. P4: KEYBOARD's target step follows a shorter length (outside a CAPTURE take).
+- Tests: test_ux (test_chords live key over steps, test_qa094), test_kb_rec adjusted; QA repros re-run.

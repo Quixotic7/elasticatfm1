@@ -15,6 +15,7 @@
  * playhead, so the "return" dead reckoning and position preservation are
  * sample-exact here (the Lua estimated them from 1-15 Hz reports).
  */
+#include <stddef.h>
 #include "ec_internal.h"
 
 /* ------------------------------------------------------------ xforms */
@@ -461,7 +462,8 @@ static void ev_trig(ec_dsp_t *d, int ti, const ec_event_t *ev)
     } else if (m == EC_MACH_LOOP_TRIG) {
         if (!(ev->flags & EC_TF_GHOST)) {
             note_on(d, t, ev->length);
-            chord_off(d, ti, -1);                    /* 0.6.91: a new trig ends the last chord (as it ends its note) */
+            chord_off(d, ti, -2);                    /* 0.6.91: a new trig ends the last chord (as it ends its note);
+                                                      * 0.6.94: not the live keys' notes */
         }
         t->seq_has_s = ev->start >= 0.f; t->seq_s = ev->start;
         t->seq_has_e = ev->end >= 0.f; t->seq_e = ev->end;
@@ -492,15 +494,33 @@ static void chord_on(ec_dsp_t *d, int ti, const ec_event_t *ev)
             if (d->cvm[i].serial < d->cvm[best].serial) best = i;
     }
     c = &d->cv[best];
-    memcpy(c, t, sizeof *c);
+    {   /* 0.6.94 (QA C5): the copy skips what a chord note never runs: the warp post stage's 512 KB delay line (cleared
+         * instead, only when the track's mode uses it: a new note starts it empty) and the two inserts */
+        const size_t w3o = offsetof(ec_track_t, w3), dlo = w3o + offsetof(ec_w3_t, dl), dle = dlo + sizeof c->w3.dl;
+        const size_t fxo = offsetof(ec_track_t, fx), fxe = offsetof(ec_track_t, fx2) + sizeof c->fx2;
+        memcpy(c, t, dlo);
+        memcpy((char *)c + dle, (const char *)t + dle, fxo - dle);
+        memcpy((char *)c + fxe, (const char *)t + fxe, sizeof *c - fxe);
+        if (t->w3.stage != W3_ST_DRY || t->w3.prev_stage != W3_ST_DRY)
+            memset(c->w3.dl, 0, sizeof c->w3.dl);
+    }
+    if (c->fam == FAM_SPEC) {                     /* 0.6.94 (QA C4): no FFT chain for a copy: TAPE (as §87 says) */
+        c->mode = EC_WARP_TAPE;
+        c->fam = warp_family(EC_WARP_TAPE);
+        ec_reader_init(&c->rd);
+        ec_w3_set_reader_mode(&c->w3, EC_WARP_TAPE, 0.001f, d->fs);
+        c->w3.prev_stage = c->w3.stage;
+        c->w3.xf = 1.f;
+    }
     c->keys = 0; c->keys_span = 0; c->keys_anchor.valid = 0; c->seq_anchor.valid = 0;
     c->audition = 0; c->live_gate = 0; c->prev_fam = FAM_NONE; c->mode_gain = 1.f;
     c->seq_has_s = ev->start >= 0.f; c->seq_s = ev->start;
     c->seq_has_e = ev->end >= 0.f; c->seq_e = ev->end;
     resolve(c, &s, &e);
     set_region_phase(c, s, e, 0.0);
-    c->p.pitch = ev->pitch;
-    c->pitch_lag = ec_clampf(ev->pitch, -48.f, 48.f);
+    c->p.pitch = t->p.pitch + ev->pitch;           /* 0.6.94 (QA C3): ev->pitch is the note's distance from the
+                                                    * track's own note: the copy follows the track's PITCH */
+    c->pitch_lag = ec_clampf(c->p.pitch, -48.f, 48.f);
     ec_env_reset(&c->amp_env);
     ec_env_trigger(&c->amp_env, &c->amp_spec, ev->length > 0 ? ev->length : -1, 0, d->fs);
     d->cvm[best].used = 1;
@@ -514,11 +534,13 @@ static void chord_on(ec_dsp_t *d, int ti, const ec_event_t *ev)
     d->cvm[best].gate = 0.f;
 }
 
-/* release (a timed note too: a key up, the transport stopping, the track's next trig) */
+/* release (a timed note too: a key up, the transport stopping, the track's next trig); slot -1 every copy of the
+ * track, -2 (0.6.94, QA C2) only the sequenced chords' (slots 2..8: a live key's copy, 9.., plays while held) */
 static void chord_off(ec_dsp_t *d, int ti, int slot)
 {
     for (int i = 0; i < EC_CHORD_VOICES; ++i)
-        if (d->cvm[i].used && d->cvm[i].track == ti && (slot < 0 || d->cvm[i].slot == slot)) {
+        if (d->cvm[i].used && d->cvm[i].track == ti &&
+            (slot == -1 || (slot == -2 && d->cvm[i].slot < 9) || d->cvm[i].slot == slot)) {
             ec_env_gate_off(&d->cv[i].amp_env, &d->cv[i].amp_spec, d->fs);
             d->cvm[i].on = 0;                      /* (its play gate fades, as the track's when its trig ends) */
         }
@@ -911,7 +933,8 @@ static void chord_render(ec_dsp_t *d, int ti, float *L, float *R, int n)
             const int hs = c->seq_has_s, he = c->seq_has_e;
             const float ss = c->seq_s, se = c->seq_e;
             c->p = t->p;
-            c->p.pitch = d->cvm[k].pitch;
+            c->p.pitch = t->p.pitch + d->cvm[k].pitch;   /* 0.6.94: the track's pitch (PITCH, scenes, its note)
+                                                    * + this note's distance */
             c->keys_anchor = ka;
             c->seq_has_s = hs; c->seq_has_e = he; c->seq_s = ss; c->seq_e = se;
         }

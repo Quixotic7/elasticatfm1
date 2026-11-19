@@ -371,6 +371,7 @@ static void leds_white(void)
     }
     switch (mode) {
     case EC_CAT_MASTER: leds_targets(); break;
+    case EC_MODE_OVERVIEW: leds_targets(); break; /* 0.6.96: the track keys as MIX's */
     case EC_CAT_SRC: leds_loop(); break;
     case EC_MODE_KEYBOARD: leds_keyboard(); break;
     case EC_CAT_XFD: leds_xfd(); break;
@@ -397,6 +398,7 @@ static const char *pick_name(int mode, int page)
     case EC_MODE_KEYBOARD: return "KEYS";
     case EC_CAT_MASTER: return "MIX";
     case EC_MODE_PAGES: return "PAGES";
+    case EC_MODE_OVERVIEW: return "OVERVIEW";
     case EC_MODE_SAMPLER: return "SAMPLER";
     case EC_MODE_PROJECTS: return "PROJECTS";
     default: return ec_mode_name(mode);
@@ -726,7 +728,8 @@ static void knob_labels(void)
             L(EC_LBL_KNOB0 + EC_E_SELECT, "BPM");
         else if (A->settings)
             L(EC_LBL_KNOB0 + EC_E_SELECT, "ROW");    /* 0.6.1: a list menu */
-        else if (mode == EC_MODE_KEYBOARD || mode == EC_MODE_PAGES || mode == EC_CAT_XFD || mode == EC_MODE_SAMPLER)
+        else if (mode == EC_MODE_KEYBOARD || mode == EC_MODE_PAGES || mode == EC_CAT_XFD || mode == EC_MODE_SAMPLER ||
+                 mode == EC_MODE_OVERVIEW)
             L(EC_LBL_KNOB0 + EC_E_SELECT, "");
         else if (mode == EC_CAT_PAT)
             L(EC_LBL_KNOB0 + EC_E_SELECT, "BANK");
@@ -782,6 +785,7 @@ static const char *button_name(int mb)
             case EC_MODE_KEYBOARD: return "KEYS";
             case EC_CAT_MASTER: return "MIX";
             case EC_MODE_PAGES: return "PAGES";
+            case EC_MODE_OVERVIEW: return "OVERVIEW";
             case EC_CAT_FILE:                  /* 0.6.15: its sub-modes by page */
                 if (cur == EC_CAT_FILE && ec_file_page() == EC_PIC_EDITOR)
                     return "EDITOR";
@@ -896,6 +900,7 @@ static void white_labels(void)
         else
             switch (mode) {
             case EC_CAT_MASTER: snprintf(b, sizeof b, "%s", i < 9 ? T[i] : ""); break;
+            case EC_MODE_OVERVIEW: snprintf(b, sizeof b, "%s", i < EC_NTRACK ? T[i] : ""); break;
             case EC_CAT_SRC: {
                 const float *v = ec_app_params(A);
                 if (ec_lp_step_layer())            /* 0.6.9: B11's STEP layer: the keys select steps */

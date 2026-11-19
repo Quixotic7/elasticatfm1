@@ -1743,3 +1743,15 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
 - MIX: a track key (W1..W6) double-tapped (the second tap within EC_DTAP_MS, 300 ms, of the first's release) solos
   that track; double-tapped again it is unsoloed (as a page key's double-tap solos a page). A single tap still
   selects, a hold still mutes, SHIFT + a key still toggles solo. test_ux.
+
+## 92. 0.6.96: OVERVIEW, the six tracks at a glance (owner, Elasticat issue 3, 2026-11-18)
+
+- A new mode, EDIT's third sub-mode (MIX, PAGES, OVERVIEW; EDIT held + B3 picks it, EDIT remembers it): the
+  "six lanes" mockup (Claude Design canvas "Elasticat Track Overview", variant A). Under the header, one lane a
+  track (16 units high, 18 apart): its label (inverted for the track selected, blue when soloed, dim when silent),
+  the trimmed sample's waveform (the RANGE bright, the rest dim; a muted or solo-silenced track all dim), the
+  playing region's edges in blue (LOOP / TRIG machines) and the playhead while playing. A track on SLOT OFF says
+  OFF. No knob cells.
+- W1..W6 as MIX's: tap selects, hold mutes, double-tap solos (SHIFT + a key: solo; FILL + a key: all on). The black
+  keys and the knobs do nothing here yet.
+- EC_MODE_OVERVIEW (appended; ui.bin can restore it). test_ux test_overview; the EDIT cycle check.

@@ -336,7 +336,7 @@ Each mode button opens its mode; tapping the lit button again goes to the mode's
 | SEL | FILTER |
 | ENV | AMP |
 | LFO | MODULATION |
-| EDIT | MIX → PAGES (a fixed screen) |
+| EDIT | MIX → PAGES (a fixed screen) → OVERVIEW (a fixed screen) |
 | HOME | LOOP ENGINE → TRIG → KEYBOARD (a fixed screen) |
 | FILE | FILE → PROJECTS (a fixed screen) → SAMPLER (a fixed screen) |
 | ARP | CROSSFADER |

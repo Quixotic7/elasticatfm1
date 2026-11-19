@@ -787,6 +787,11 @@
       "mode": "PROJECTS",
       "button": "FILE",
       "order": 2
+    },
+    {
+      "mode": "OVERVIEW",
+      "button": "EDIT",
+      "order": 3
     }
   ]
 }

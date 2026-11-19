@@ -163,6 +163,11 @@ int ec_pn_page(void *vout)
         } break;
         }
         return 1;
+    case EC_MODE_OVERVIEW:                         /* 0.6.96 (issue 3): the screen is the six lanes, no cells */
+        memset(o, 0, sizeof *o);
+        o->title = "OVERVIEW";
+        o->pic = EC_PIC_STEPS;
+        return 1;
     case EC_MODE_PAGES:
         memset(o, 0, sizeof *o);
         o->title = "PAGES";

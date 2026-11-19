@@ -808,6 +808,7 @@ static void white_down(int k, int i, int vel, int lean)
             }
             break;
         case EC_CAT_MASTER:                        /* FILL held + a track key: all on; else solo */
+        case EC_MODE_OVERVIEW:                     /* (0.6.96: OVERVIEW's track keys as MIX's) */
             if (i < EC_NTRACK && !A->settings) {
                 if (A->fill_held)
                     ec_app_clear_mutes();
@@ -869,6 +870,14 @@ static void white_down(int k, int i, int vel, int lean)
             ec_pat_white(i);
             return;
         case EC_MODE_SAMPLER: A->key_role[k] = R_SWALLOW; return;   /* (the input's VU) */
+        case EC_MODE_OVERVIEW:                     /* 0.6.96 (issue 3): W1..W6 as MIX's (tap select, hold mute,
+                                                    * double-tap solo) */
+            A->key_role[k] = R_SWALLOW;
+            if (i < EC_NTRACK) {
+                ec_mix_track_down(i);
+                A->key_role[k] = R_TRK;
+            }
+            return;
         case EC_MODE_PROJECTS: A->key_role[k] = R_SWALLOW; return;  /* 0.6.43 (owner): the white keys do nothing */
         case EC_CAT_FILE:
             if (ec_file_page() == EC_PIC_EDITOR) { /* the editor: the trim */
@@ -1169,6 +1178,7 @@ static void select_knob(int d)
     case EC_MODE_KEYBOARD: ec_kb_page(d > 0 ? 1 : -1, 0); return;   /* 0.6.62 (owner): its knob pages */
     case EC_MODE_PAGES:
     case EC_MODE_SAMPLER:
+    case EC_MODE_OVERVIEW:
     case EC_CAT_XFD: return;
     case EC_CAT_PAT: ec_nav_sel(d > 0 ? 1 : -1); return;   /* the bank (B1..B4 its keys) */
     default: break;

@@ -42,6 +42,72 @@ static void cat_screen(const ec_app_t *a)
     ec_scr_cat(frame, beats, playing, a->pn.cat_t, a->pn.cat_algo1 - 1, a->pn.cat_seed);
 }
 
+/* ------------------------------------------------------------------------------------------- OVERVIEW --- */
+/* 0.6.96 (owner, Elasticat issue 3; the "six lanes" mockup): one lane a track, 16 units high, 18 apart under the
+ * header: its label (inverted: the track selected; blue: soloed), the trimmed sample's waveform (the range bright, the
+ * rest dim; a muted / solo-silenced track all dim), the playing region's edges in blue (loop machines) and the
+ * playhead. Positions are fractions of the whole sample, drawn over the trim. W1..W6 as MIX's. */
+static void overview_screen(const ec_app_t *a)
+{
+    const int x0 = 14, x1 = 120;
+    int t;
+    ec_scr_header(a, ec_mode_name(EC_MODE_OVERVIEW), 0, "");
+    for (t = 0; t < EC_NTRACK; t++) {
+        const int y = 12 + t * 18, top = y, bot = y + 16;
+        const float *v = a->proj.pat[a->proj.current].tr[t].v;
+        const int slot = ec_app_track_slot(a, t);
+        const ec_ss_sample_t *smp = ec_app_track_sample(a, t);
+        const int solo = a->ux.solo >> t & 1u;
+        const int silent = v[EC_P_MUTE] > 0.5f || (a->ux.solo && !solo);
+        char n[4];
+        snprintf(n, sizeof n, "T%d", t + 1);
+        if (t == a->track && !a->bus) {
+            R(EC_C_L15, 0, top, 12, 16);
+            T(EC_C_BG, n, 6, top + 6, EC_AL_CENTER);
+        } else
+            T(solo ? EC_C_SRC : silent ? EC_C_L5 : EC_C_L12, n, 6, top + 6, EC_AL_CENTER);
+        if (!smp || ec_app_track_off(a, t) || slot < 0 || slot >= EC_NSLOT) {   /* SLOT OFF / no sample */
+            T(EC_C_L5, "OFF", (x0 + x1) / 2, top + 6, EC_AL_CENTER);
+            continue;
+        }
+        {
+            const ec_slot_t *sl = &a->proj.slot[slot];
+            const float ts = sl->trim_start, te = sl->trim_end > sl->trim_start + 1e-4f ? sl->trim_end : ts + 1e-4f;
+            const float r0 = ts + (te - ts) * ec_seq_value(&a->seq, t, EC_P_RANGE_START) / 128.0f;
+            const float r1 = ts + (te - ts) * ec_seq_value(&a->seq, t, EC_P_RANGE_END) / 128.0f;
+            const int lw = x1 - x0;
+            uint8_t pk[53];
+            ec_track_status_t st;
+            int c, rs, re;
+#define OV_X(f) (x0 + (int)(((f) - ts) / (te - ts) * (float)lw))
+            for (c = 0; c < 53; c++) {             /* the trim's peaks from the sample's overview */
+                const float f0 = ts + (te - ts) * (float)c / 53.0f, f1 = ts + (te - ts) * (float)(c + 1) / 53.0f;
+                int i0 = (int)(f0 * EC_SS_OVERVIEW), i1 = (int)(f1 * EC_SS_OVERVIEW), m = 0, i;
+                if (i1 <= i0)
+                    i1 = i0 + 1;
+                for (i = i0; i < i1 && i < EC_SS_OVERVIEW; i++)
+                    if (i >= 0 && smp->overview[i] > m)
+                        m = smp->overview[i];
+                pk[c] = (uint8_t)m;
+            }
+            rs = clampi(OV_X(r0 < r1 ? r0 : r1), x0, x1) & ~1;
+            re = clampi(OV_X(r0 < r1 ? r1 : r0), x0, x1);
+            ec_kit_wave(pk, 53, x0, x1, top, bot, silent ? EC_C_L5 : EC_C_L15, EC_C_L3, rs, re);
+            ec_dsp_track_status(a->dsp, t, &st);
+            {
+                const int m = (int)floorf(v[EC_P_MACHINE] + 0.5f);
+                if ((m == EC_MACH_LOOP || m == EC_MACH_LOOP_TRIG) && st.region_end > st.region_start) {
+                    R(EC_C_SRC, clampi(OV_X(st.region_start), x0, x1 - 2) & ~1, top, 2, 16);
+                    R(EC_C_SRC, clampi(OV_X(st.region_end) - 2, x0, x1 - 2) & ~1, top, 2, 16);
+                }
+            }
+            if (a->seq.playing && st.reader_on)
+                R(EC_C_ACC, clampi(OV_X(st.pos_sample), x0, x1 - 2) & ~1, top, 2, 16);
+#undef OV_X
+        }
+    }
+}
+
 /* ------------------------------------------------------------------------------------------- PAGES --- */
 static void pages_screen(const ec_app_t *a)
 {
@@ -344,6 +410,7 @@ int ec_scr_modes_full(const ec_app_t *a)
         return 0;
     switch (a->scr) {
     case EC_MODE_PAGES: pages_screen(a); return 1;
+    case EC_MODE_OVERVIEW: overview_screen(a); return 1;   /* 0.6.96 */
     case EC_MODE_KEYBOARD: keyboard_screen(a); return 1;
     case EC_MODE_PROJECTS: ec_scr_projects(a); return 1;   /* 0.6.42 */
     case EC_MODE_SAMPLER:                          /* (FILE held: the recorder's setup, 0.4's REC pop-up) */

@@ -203,6 +203,8 @@ static void test_modes(void)
     press(FM1P_B_EDIT, 40);
     CHECK(mode() == EC_MODE_PAGES, "EDIT again: PAGES");
     press(FM1P_B_EDIT, 40);
+    CHECK(mode() == EC_MODE_OVERVIEW, "EDIT again: OVERVIEW (0.6.96)");
+    press(FM1P_B_EDIT, 40);
     CHECK(mode() == EC_CAT_MASTER, "EDIT again: MIX");
     press(FM1P_B_SAVE, 40);
     CHECK(mode() == EC_CAT_FILE, "FILE");
@@ -2355,6 +2357,32 @@ static void test_qa094(void)
     ec_seq_touch(&A->seq, A->track);
 }
 
+/* 0.6.96 (owner, issue 3): OVERVIEW, EDIT's third sub-mode: the track keys as MIX's */
+static void test_overview(void)
+{
+    btn(FM1P_B_EDIT, 1);
+    run(100);
+    tapkey(1, bkey(3), 40);
+    btn(FM1P_B_EDIT, 0);
+    run(20);
+    CHECK(mode() == EC_MODE_OVERVIEW && lbl(FM1CORE_LBL_WHITE0 + 2, "T3"), "EDIT held + B3: OVERVIEW (W3 %s)",
+          L(FM1CORE_LBL_WHITE0 + 2));
+    tapkey(0, wkey(3), 40);
+    CHECK(A->track == 2, "OVERVIEW: W3 tapped = T3");
+    tapkey(0, wkey(3), 40);
+    CHECK(A->ux.solo == 1u << 2, "double-tapped: T3 solo");
+    tapkey(0, wkey(3), 40);
+    tapkey(0, wkey(3), 40);
+    tapkey(0, wkey(4), 500);
+    CHECK(!A->ux.solo && ec_project_track(&A->proj, 3)->v[EC_P_MUTE] > 0.5f, "unsolo; W4 held: T4 muted");
+    tapkey(0, wkey(4), 500);
+    press(FM1P_B_HOME, 40);
+    press(FM1P_B_EDIT, 40);
+    CHECK(mode() == EC_MODE_OVERVIEW, "EDIT remembers OVERVIEW (%d)", mode());
+    press(FM1P_B_HOME, 40);
+    ec_pn_select_target(0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -2411,6 +2439,7 @@ int main(int argc, char **argv)
     test_fx_092();
     test_file_memory();
     test_qa094();
+    test_overview();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

@@ -670,7 +670,8 @@
           "lanes": [
             [{"item": "razor.start", "label": "SLCE START"}, {"item": "razor.end", "label": "SLCE END"}, "razor.play", "razor.zoom"],
             [{"item": "razor.snap", "label": "SNAP MODE"}, {"item": "razor.choke", "label": "CHOKE"}, {"item": "razor.pitch", "label": "PITCH"}, "razor.zoom"],
-            [{"item": "slice_count", "label": "COUNT"}, {"item": "razor.sens", "label": "TRANS SENS"}, null, "razor.zoom"]
+            [{"item": "slice_count", "label": "COUNT"}, {"item": "razor.sens", "label": "TRANS SENS"}, null, "razor.zoom"],
+            ["razor.lmode", "razor.lsnap", "razor.lrate", "razor.lnudge"]
           ]
         },
         {

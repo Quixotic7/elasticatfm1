@@ -79,6 +79,8 @@ SPECIAL = {
     "razor.play": ("EC_IT_RAZOR", "EC_RZ_PLAY", "PLAY"), "razor.zoom": ("EC_IT_RAZOR", "EC_RZ_ZOOM", "ZOOM"),
     "razor.snap": ("EC_IT_RAZOR", "EC_RZ_SNAP", "SNAP"), "razor.choke": ("EC_IT_RAZOR", "EC_RZ_CHOKE", "CHOK"),
     "razor.pitch": ("EC_IT_RAZOR", "EC_RZ_PITCH", "P/T"), "razor.sens": ("EC_IT_RAZOR", "EC_RZ_SENS", "SENS"),
+    "razor.lmode": ("EC_IT_RAZOR", "EC_RZ_LMODE", "MODE"), "razor.lsnap": ("EC_IT_RAZOR", "EC_RZ_LSNAP", "SNAP"),
+    "razor.lrate": ("EC_IT_RAZOR", "EC_RZ_LRATE", "RATE"), "razor.lnudge": ("EC_IT_RAZOR", "EC_RZ_LNUDGE", "NUDGE"),
     "e5.xfd": ("EC_IT_E5", "EC_X_XFD", "XFD"), "e5.choke": ("EC_IT_E5", "EC_X_CHOKE", "CHOK"),
     "e5.gbpm": ("EC_IT_E5", "EC_X_GBPM", "GBPM"), "e5.name": ("EC_IT_E5", "EC_X_NAME", "NAME"),
     "e5.mute": ("EC_IT_E5", "EC_X_MUTE", "SMUT"),
@@ -91,7 +93,8 @@ SPECIAL_NUM = {"EC_IT_BLANK": 0, "EC_IT_PARAM": 1, "EC_IT_GLOBAL": 2, "EC_IT_SLO
                "EC_X_XFD": 0, "EC_X_CHOKE": 1, "EC_X_GBPM": 2, "EC_X_NAME": 3, "EC_X_MUTE": 4,
                "EC_G_BPM": 0, "EC_G_SWING": 1, "EC_G_GLEN": 2, "EC_G_QUANT": 3, "EC_G_RTN": 4,
                "EC_RZ_START": 0, "EC_RZ_END": 1, "EC_RZ_PLAY": 2, "EC_RZ_ZOOM": 3, "EC_RZ_SNAP": 4, "EC_RZ_CHOKE": 5,
-               "EC_RZ_PITCH": 6, "EC_RZ_SENS": 7,
+               "EC_RZ_PITCH": 6, "EC_RZ_SENS": 7, "EC_RZ_LMODE": 8, "EC_RZ_LSNAP": 9, "EC_RZ_LRATE": 10,
+               "EC_RZ_LNUDGE": 11,
                "EC_S_BPM": 0, "EC_S_STEPS": 1, "EC_S_GAIN": 2, "EC_S_TRIM_START": 3, "EC_S_TRIM_END": 4, "EC_S_ZOOM": 5}
 STOPPED = {"mode", "machine", "filter_machine", "filter_mix_mode"}     # change only while stopped (EC_IF_STOPPED)
 MAX_LANES, SETUP_LANES, MAX_PAGES = 4, 2, 16

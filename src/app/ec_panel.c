@@ -592,6 +592,9 @@ static void button_down(int b)
             ec_lp_live();
         } else if (b == EC_B_OCTDN && !A->fn && A->step_held && ec_app_clear_held_lock()) {
             ;                                      /* 0.6.51 (owner): a step held + F1: the last knob's lock */
+        } else if (ec_live.run && !A->fn) {        /* 0.6.97: LIVE CHOP, a pass: F1 takes the last mark back */
+            if (b == EC_B_OCTDN)
+                ec_rzui_live_f1(A);
         } else if (ec_rzui_active(A) && !A->fn) {  /* E3, page-local: F2 split / F1 delete (0.6.55 (owner, QA B1): SHIFT
                                                     * is undo / redo here too; EVEN / AUTO-CHOP are B9 / B10) */
             ec_rzui_oct(A, b == EC_B_OCTUP);
@@ -612,6 +615,10 @@ static void button_down(int b)
     }
     switch (b) {
     case EC_B_PLAY:                                /* start / stop at once, on press */
+        if (!A->seq.playing && ec_rzui_live(A)) {  /* 0.6.97: LIVE CHOP: PLAY runs the pass (or stops it) */
+            ec_rzui_live_go(A);
+            break;
+        }
         if (ec_app_mode() == EC_CAT_FILE && !A->seq.playing && ec_file_play_leave())
             break;                                 /* 0.6.11: the EDITOR / RAZOR can't play: it goes to BROWSE first */
         if (A->seq.playing) {
@@ -892,6 +899,10 @@ static void white_down(int k, int i, int vel, int lean)
             }
             /* fall through: RAZOR's keys are its slices */
         default:
+            if (ec_rzui_live(A) && ec_rzui_live_key(A, i)) {   /* 0.6.97: LIVE CHOP, a pass: every key is MARK */
+                A->key_role[k] = R_SWALLOW;
+                return;
+            }
             if (ec_rzui_active(A)) {               /* E3: the RAZOR page (page-local): the keys are its slices */
                 ec_rzui_key(A, i, 1, vel);
                 A->key_role[k] = R_RAZOR;
@@ -1324,8 +1335,10 @@ static void knob(int r, int d)
     switch (r) {
     case EC_E_SELECT: select_knob(d); break;
     case EC_E_ALGO:
-        if (ec_rzui_active(A))
-            ec_rzui_select(A, d);                  /* 0.6.1: RAZOR: ALGO picks the slice (SEL turns the page) */
+        if (ec_rzui_active(A)) {
+            if (!ec_live.run)                      /* (0.6.97: a LIVE CHOP pass picks its own) */
+                ec_rzui_select(A, d);              /* 0.6.1: RAZOR: ALGO picks the slice (SEL turns the page) */
+        }
         else if (ec_fx_on_sends())
             ec_fx_send_mode(d);                    /* 0.6.3: FX SENDS: ALGO = the send mode PRE / POST */
         else if (ec_src_insert_page())

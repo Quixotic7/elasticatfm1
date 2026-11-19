@@ -75,6 +75,7 @@ export const SPECIAL = {
   "slot.trim_end": [3, 4, "T-EN"],
   "razor.start": [4, 0, "STRT"], "razor.end": [4, 1, "END"], "razor.play": [4, 2, "PLAY"], "razor.zoom": [4, 3, "ZOOM"],
   "razor.snap": [4, 4, "SNAP"], "razor.choke": [4, 5, "CHOK"], "razor.pitch": [4, 6, "P/T"], "razor.sens": [4, 7, "SENS"],
+  "razor.lmode": [4, 8, "MODE"], "razor.lsnap": [4, 9, "SNAP"], "razor.lrate": [4, 10, "RATE"], "razor.lnudge": [4, 11, "NUDGE"],
   "e5.xfd": [5, 0, "XFD"], "e5.choke": [5, 1, "CHOK"], "e5.gbpm": [5, 2, "GBPM"], "e5.name": [5, 3, "NAME"],
   "e5.mute": [5, 4, "SMUT"],
   "mtx.src": [6, 0, "SRC"], "mtx.dst": [6, 1, "DST"], "mtx.depth": [6, 2, "DEPTH"],

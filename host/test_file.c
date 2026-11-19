@@ -556,11 +556,59 @@ static void test_file_pages(void)
           ec_rzui.sel);
     turn(FM1P_E_ALGO, -2);
     CHECK(ec_rzui.sel == sel0 - 1, "RAZOR: ALGO back two (%d)", ec_rzui.sel);
-    turn(FM1P_E_SELECT, 1);                        /* its pages 2 and 3; 0.6.15: SEL never leaves the editor */
+    turn(FM1P_E_SELECT, 1);                        /* its pages 2, 3 and 0.6.97's 4 (LIVE CHOP); 0.6.15: SEL never
+                                                    * leaves the editor */
     turn(FM1P_E_SELECT, 1);
     turn(FM1P_E_SELECT, 1);
-    CHECK(ec_file_page() == EC_PIC_RAZOR && A->ux.lane[EC_CAT_FILE] == 2, "the slice editor: SEL to page 3 and stays (%d)",
-          A->ux.lane[EC_CAT_FILE]);
+    turn(FM1P_E_SELECT, 1);
+    CHECK(ec_file_page() == EC_PIC_RAZOR && A->ux.lane[EC_CAT_FILE] == 3 && ec_rzui_live(A),
+          "the slice editor: SEL to page 4 (LIVE) and stays (%d)", A->ux.lane[EC_CAT_FILE]);
+    run(60);
+    CHECK(lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K1, "MODE") && lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K4, "NUDGE") &&
+              lbl(FM1CORE_LBL_BLACK0 + 10, "GO"),
+          "LIVE: K1 MODE, K4 NUDGE, B11 GO (%s %s %s)", L(FM1CORE_LBL_KNOB0 + FM1P_E_K1),
+          L(FM1CORE_LBL_KNOB0 + FM1P_E_K4), L(FM1CORE_LBL_BLACK0 + 10));
+    {   /* 0.6.97 (issue 1): LIVE CHOP: PLAY runs a pass (not the transport), every white key marks at the playhead, F1
+         * takes the last mark back, the pass ends at the window's end keeping the marks, and is one undo */
+        const ec_razor_t *rz = &A->proj.razor[A->track];
+        const int was = ec_rzui_count(A);
+        const int u0 = A->e5.undo.n;
+        int i;
+        ec_live.mode = EC_LIVE_NEW;
+        ec_live.snap = EC_LSNAP_OFF;
+        ec_live.rate = 0;
+        ec_live.nudge = 0;
+        press(FM1P_B_PLAY, 40);
+        CHECK(ec_live.run && !A->seq.playing, "LIVE: PLAY runs a pass, not the transport (%d %d)", ec_live.run,
+              A->seq.playing);
+        run(150);
+        W(1, 30);
+        run(150);
+        W(7, 30);
+        run(150);
+        W(12, 30);
+        CHECK(ec_live.n == 3 && ec_rzui_count(A) == 4 && rz->start[0] == 0 && rz->start[1] > 0 &&
+                  rz->start[2] > rz->start[1] && rz->start[3] > rz->start[2] && rz->end[3] == 128,
+              "LIVE: three taps, four slices from 0, in order (%d %d %.1f %.1f %.1f)", ec_live.n, ec_rzui_count(A),
+              (double)rz->start[1], (double)rz->start[2], (double)rz->start[3]);
+        press(FM1P_B_OCTDN, 40);
+        CHECK(ec_live.n == 2 && ec_rzui_count(A) == 3 && rz->end[2] == 128 && ec_live.run,
+              "LIVE: F1 takes the last mark back (%d %d)", ec_live.n, ec_rzui_count(A));
+        for (i = 0; i < 600 && ec_live.run; i++)
+            run(100);
+        CHECK(!ec_live.run && ec_rzui_count(A) == 3 && !A->pn.pv_play, "LIVE: the pass ends at the window's end, the "
+              "marks kept (%d %d)", ec_live.run, ec_rzui_count(A));
+        CHECK(A->e5.undo.n == u0 + 1, "LIVE: a pass is one undo (%d %d)", A->e5.undo.n, u0);
+        shift_down(1);
+        press(FM1P_B_OCTDN, 40);
+        shift_down(0);
+        CHECK(ec_rzui_count(A) == was, "LIVE: SHIFT + F1 undoes the whole pass (%d %d)", ec_rzui_count(A), was);
+        B(11, 40);                                 /* B11 starts a pass too; SEL away stops it */
+        CHECK(ec_live.run, "LIVE: B11 runs a pass");
+        turn(FM1P_E_SELECT, -1);
+        CHECK(!ec_live.run && !A->pn.pv_play && !ec_rzui_live(A), "LIVE: SEL away stops the pass");
+        turn(FM1P_E_SELECT, 1);
+    }
     press(FM1P_B_SAVE, 40);                        /* the SAMPLER, BROWSE, then B6: POOL */
     press(FM1P_B_SAVE, 40);
     B(6, 40);

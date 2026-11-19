@@ -1755,3 +1755,27 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
 - W1..W6 as MIX's: tap selects, hold mutes, double-tap solos (SHIFT + a key: solo; FILL + a key: all on). The black
   keys and the knobs do nothing here yet.
 - EC_MODE_OVERVIEW (appended; ui.bin can restore it). test_ux test_overview; the EDIT cycle check.
+
+## 93. 0.6.97: LIVE CHOP, slicing while the sample plays (owner, Elasticat issue 1, 2026-11-19)
+
+- The SLICE editor's fourth page, LIVE (P4: B4, or SEL past P3); the Claude Design canvas "ElastiCat Live Chop",
+  with the owner's answers to its open questions. **PLAY or B11 runs a pass**: the track's window (the trim x the
+  range, the space the slices live in) plays once through FILE's preview player, at the slot's own pitch; PLAY or
+  B11 again stops it early. **Every white key in a pass is MARK**: the next slice starts at the playhead (velocity
+  ignored); a tap within 10 ms of an edge is ignored. **F1 in a pass takes the last mark back.** A pass needs the
+  transport stopped, like the other editors; leaving the page, the track or FILE stops it and keeps its marks.
+- K1 **MODE**: NEW (default) starts the table over from one slice at the pass's first tap: slice 1 at 0, the marks
+  append (the steps keep their slice numbers, as EVEN); a pass without a tap changes nothing. ADD keeps the table and
+  each mark splits the slice under it (the slices after it renumber and the steps follow, as split). K2 **SNAP**:
+  OFF, ZERO-X (default), TRANS (the nearest transient within 30 ms), GRID (sixteenths of the window). K3 **RATE**:
+  1X, 1/2X, 1/4X (the preview player slower, tape-style; set before a pass). K4 **NUDGE**: -40..+40 ms added to
+  every mark; turned after a pass, that pass's marks move with it (re-snapped, one undo for the turns).
+- One pass is one undo entry (taken at its first mark; SHIFT + F1). At 32 slices the header bar turns ALERT and says
+  FULL 32; later taps do nothing and the pass plays on. The settings are the session's (not saved).
+- The screen: the whole window (no zoom), the slices' edges dark behind the wave; in a pass the header bar is on the
+  accent (LIVE CHOP, MARK nn), the info line the slice count of 32 and the seconds, the slice being cut a cream
+  block up to the playhead, what is still to come dim, ADD's new marks accent lines and numbers. Between passes: the
+  selected slice's block and its number (every number when they all fit). LEDs: in a pass the slices cut dim, the one
+  being cut lit, NEW's next one blinking, B4 lit and B11 blinking; F1 lit once there is a mark to take back.
+- No output-latency compensation: the marks land where the preview's read position was at the tap; NUDGE is the
+  manual correction. test_file: the LIVE page, a pass with three taps, F1, the end, one undo, B11 and SEL away.

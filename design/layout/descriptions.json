@@ -1014,6 +1014,22 @@
       "name": "Transient sensitivity",
       "desc": "RAZOR: sensitivity of the transient detection (the ticks) used by Auto-Chop and TRANS snap, 0 to 100."
     },
+    "razor.lmode": {
+      "name": "Live chop mode",
+      "desc": "LIVE CHOP: NEW starts the slices over from one at the pass's first tap (slice 1 at 0, the marks append); ADD keeps them and each mark splits the slice under it (the slices after renumber, the steps follow)."
+    },
+    "razor.lsnap": {
+      "name": "Live chop snap",
+      "desc": "LIVE CHOP: where a tap's mark lands - OFF (where you tapped), ZERO-X (the nearest zero crossing), TRANS (the nearest transient within 30 ms), GRID (sixteenths of the window)."
+    },
+    "razor.lrate": {
+      "name": "Live chop rate",
+      "desc": "LIVE CHOP: how fast a pass plays the window - 1X, 1/2X or 1/4X (tape-style: the pitch drops) for tight chops. Set before the pass."
+    },
+    "razor.lnudge": {
+      "name": "Live chop nudge",
+      "desc": "LIVE CHOP: -40 to +40 ms added to every mark, to make up for tap lag; turned after a pass, that pass's marks move with it."
+    },
     "e5.xfd": {
       "name": "Scene crossfader",
       "desc": "The A / B scene fader, 0 (scene A) to 128 (scene B); morphs every param stored in the scenes."

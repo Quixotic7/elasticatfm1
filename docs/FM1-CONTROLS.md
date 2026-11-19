@@ -503,6 +503,7 @@ Each mode button opens its mode; tapping the lit button again goes to the mode's
 | SLICE |  | 1 | SLCE START | SLCE END | PLAY | ZOOM |
 |  |  | 2 | SNAP MODE | CHOKE | PITCH | ZOOM |
 |  |  | 3 | COUNT | TRANS SENS | - | ZOOM |
+|  |  | 4 | MODE | SNAP | RATE | NUDGE |
 | POOL | B6 | - | | | | |
 
 ### CROSSFADER (ARP · XFD)
@@ -801,6 +802,10 @@ FILE (the SAVE button, first): the sample browser and the slot's file settings, 
 | `razor.choke` | CHOK | Slice choke group | RAZOR: the selected slice's choke group, A to H or OFF; a new voice in the group cuts the others. |
 | `razor.pitch` | P/T | Slice pitch | RAZOR: the selected slice's pitch offset, -24 to +24 semitones. |
 | `razor.sens` | SENS | Transient sensitivity | RAZOR: sensitivity of the transient detection (the ticks) used by Auto-Chop and TRANS snap, 0 to 100. |
+| `razor.lmode` | MODE | Live chop mode | LIVE CHOP: NEW starts the slices over from one at the pass's first tap (slice 1 at 0, the marks append); ADD keeps them and each mark splits the slice under it (the slices after renumber, the steps follow). |
+| `razor.lsnap` | SNAP | Live chop snap | LIVE CHOP: where a tap's mark lands - OFF (where you tapped), ZERO-X (the nearest zero crossing), TRANS (the nearest transient within 30 ms), GRID (sixteenths of the window). |
+| `razor.lrate` | RATE | Live chop rate | LIVE CHOP: how fast a pass plays the window - 1X, 1/2X or 1/4X (tape-style: the pitch drops) for tight chops. Set before the pass. |
+| `razor.lnudge` | NUDGE | Live chop nudge | LIVE CHOP: -40 to +40 ms added to every mark, to make up for tap lag; turned after a pass, that pass's marks move with it. |
 
 ### PATTERN LAUNCH (PAT)
 
@@ -1161,13 +1166,29 @@ marker is ACC, the other light grey. LEDs: the keys at the trim points lit.
 | Control | Does |
 |---|---|
 | ALGO | **select the slice** (0.6.1; it was SEL) |
-| SEL | the editor's pages P1-P3; it stops at the ends. FILE leaves (the SAMPLER next) |
-| K1-K4 | P1: SLCE START, SLCE END, PLAY, ZOOM / P2: SNAP MODE, CHOKE, PITCH, ZOOM / P3: COUNT, TRANS SENS, -, ZOOM |
-| B1 / B2 / B3 | the pages |
+| SEL | the editor's pages P1-P4 (P4: LIVE CHOP); it stops at the ends. FILE leaves (the SAMPLER next) |
+| K1-K4 | P1: SLCE START, SLCE END, PLAY, ZOOM / P2: SNAP MODE, CHOKE, PITCH, ZOOM / P3: COUNT, TRANS SENS, -, ZOOM / P4: MODE, SNAP, RATE, NUDGE |
+| B1 / B2 / B3 / B4 | the pages (B4: LIVE CHOP, below) |
 | B9 / B10 | **EVEN** (COUNT equal slices) / **CHOP** (one slice per transient at TRANS SENS; 0.6.16: slice 1 always starts at 0) |
 | B11 held | the selected slice heard, looping, until let go |
 | F2 / F1 | **split** the selected slice / **delete** it |
 | White keys | the slices of the selected slice's bank of 16 (slice machines: the pad; any other machine: a preview); SHIFT + one mutes the slice |
+
+**LIVE CHOP** (0.6.97, the SLICE editor's P4: B4, or SEL past P3): chop while the sample plays.
+
+| Control | Does |
+|---|---|
+| PLAY or B11 | **run a pass**: the track's window plays once (its slot's pitch, RATE's speed); again: stop it early |
+| White keys (a pass) | **MARK**: the next slice starts at the playhead (any key; a tap within 10 ms of an edge is ignored) |
+| White keys (no pass) | the slices, as on the other SLICE pages |
+| F1 (a pass) | the last mark back; between passes F1 / F2 delete / split, as on the other pages |
+| K1 MODE | NEW: the first tap starts the slices over (slice 1 at 0, the marks append); ADD: each mark splits the slice under it |
+| K2 SNAP | OFF, ZERO-X, TRANS (the nearest transient within 30 ms), GRID (sixteenths of the window) |
+| K3 RATE | 1X, 1/2X, 1/4X: a slower pass (tape-style), set before it starts |
+| K4 NUDGE | -40..+40 ms on every mark (tap lag); turned after a pass, its marks move with it |
+
+A pass is one undo (SHIFT + F1). At 32 slices the header turns red (FULL 32) and taps do nothing. It needs the
+transport stopped; leaving the page, the track or FILE stops it and keeps the marks.
 
 The razor machines (RAZOR, R.POLY) play each slice from its own start / end. The table is per track and saved with
 the project. Split and delete renumber the slices after it; the track's steps follow. 0.6.16: every table edit

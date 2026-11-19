@@ -11,6 +11,11 @@ ec_rzui_t ec_rzui = {1, 1, -1.0f, 0};
 
 static int clampi(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+/* 0.6.97: LIVE CHOP's cells (below) */
+static float live_value(int id);
+static void live_format(int id, float x, char *out, int cap);
+static float live_frac(int id, float x);
+static void live_edit(ec_app_t *a, int id, int det);
 static const float *tv(const ec_app_t *a) { return a->proj.pat[a->proj.current].tr[a->track].v; }
 
 static void say(ec_app_t *a, const char *s)
@@ -107,6 +112,8 @@ float ec_rzui_value(const ec_app_t *a, int id)
 {
     const ec_razor_t *rz = &a->proj.razor[a->track];
     const int k = sel(a) - 1;
+    if (id >= EC_RZ_LMODE)
+        return live_value(id);
     switch (id) {
     case EC_RZ_START: return rz->start[k];
     case EC_RZ_END: return rz->end[k];
@@ -123,6 +130,10 @@ void ec_rzui_format(const ec_app_t *a, int id, float x, char *out, int cap)
 {
     static const char *const PM[7] = {"TRACK", "1SHOT", "HOLD", "LOOP", "CONT", "PONG", "CLOOP"};
     (void)a;
+    if (id >= EC_RZ_LMODE) {
+        live_format(id, x, out, cap);
+        return;
+    }
     switch (id) {
     case EC_RZ_START:
     case EC_RZ_END: snprintf(out, (size_t)cap, "%.3f", (double)(x / 128.0f)); break;   /* 0..1 of the window */
@@ -143,6 +154,8 @@ void ec_rzui_format(const ec_app_t *a, int id, float x, char *out, int cap)
 float ec_rzui_frac(const ec_app_t *a, int id, float x)
 {
     (void)a;
+    if (id >= EC_RZ_LMODE)
+        return live_frac(id, x);
     switch (id) {
     case EC_RZ_START:
     case EC_RZ_END: return x / 128.0f;
@@ -248,6 +261,10 @@ void ec_rzui_edit(ec_app_t *a, int id, int det, int mult)
 {
     ec_razor_t *rz = &a->proj.razor[a->track];
     const int k = sel(a) - 1;
+    if (id >= EC_RZ_LMODE) {
+        live_edit(a, id, det);
+        return;
+    }
     if ((id == EC_RZ_START || id == EC_RZ_END) && grid_refuses(a))
         return;
     switch (id) {
@@ -275,6 +292,8 @@ void ec_rzui_edit(ec_app_t *a, int id, int det, int mult)
     }
     changed(a);
 }
+
+#define LV_RUN_HERE(a) (ec_live.run && ec_rzui_live(a))   /* 0.6.97 */
 
 /* ------------------------------------------------------------------------------------------- gestures --- */
 static uint16_t g_pads;    /* lower keys playing a slice */
@@ -423,6 +442,28 @@ void ec_rzui_leds(const ec_app_t *a)
     uint32_t sounding = a->seq.tr[a->track].pads;
     ec_track_status_t st;
     int i;
+    if (LV_RUN_HERE(a)) {                         /* 0.6.97: LIVE CHOP, a pass: the slices cut dim, the one being cut
+                                                    * lit, NEW's next one blinking (ADD: the rest dim) */
+        int cur = 0, k;
+        for (k = 0; k < count; k++)
+            if (ec_live.head >= rz->start[k] && ec_live.head < rz->end[k])
+                cur = k + 1;
+        for (i = 0; i < EC_NLOWER; i++) {
+            const int sl = (cur > 0 ? (cur - 1) / 16 : 0) * 16 + i + 1;
+            uint8_t l = EC_LED_OFF;
+            if (sl == cur)
+                l = EC_LED_LIT;
+            else if (sl < cur || (sl <= count && ec_live.mode == EC_LIVE_ADD))
+                l = EC_LED_DIM;
+            else if (sl == cur + 1 && sl <= EC_RZ_SLICES)
+                l = (a->ms / 200u) & 1u ? EC_LED_MID : EC_LED_OFF;
+            ec_plat_led_lower(i, l);
+        }
+        (void)s;
+        (void)bank;
+        (void)sounding;
+        return;
+    }
     ec_dsp_track_status(a->dsp, a->track, &st);
     for (i = 0; i < st.voices && i < EC_MAX_VOICES_TRACK; i++)
         if (st.voice_slice[i] >= 1 && st.voice_slice[i] <= 32)
@@ -442,4 +483,297 @@ void ec_rzui_leds(const ec_app_t *a)
     }
     ec_plat_led_button(EC_B_OCTDN, EC_LED_DIM);       /* add / delete are there */
     ec_plat_led_button(EC_B_OCTUP, EC_LED_DIM);
+}
+
+/* ------------------------------------------------------------------------------- 0.6.97: LIVE CHOP (issue 1) --- */
+ec_live_t ec_live = {0, 0, EC_LIVE_NEW, EC_LSNAP_ZEROX, 0, 0, 0, 0, 0, {0}, {0}, -1.0f, 0, 0, 0};
+#define LV (&ec_live)
+#define LIVE_LANE 3                                 /* P4 of the SLICE page */
+#define LIVE_GAP_MS 10.0f                           /* a mark closer than this to an edge is ignored */
+#define LIVE_TRANS_MS 30.0f                         /* TRANS: the nearest transient this close */
+
+int ec_rzui_live(const ec_app_t *a) { return ec_rzui_active(a) && a->ux.lane[EC_CAT_FILE] == LIVE_LANE; }
+
+int ec_rzui_live_full(const ec_app_t *a) { return LV->run && ec_rzui_count(a) >= EC_RZ_SLICES; }
+
+/* track units (0..128 of the window) per ms of the sample: 0 without a sample */
+static float live_upm(const ec_app_t *a)
+{
+    const ec_ss_sample_t *s = ec_app_track_sample(a, a->track);
+    double lo, hi, secs;
+    if (!s || !s->frames || !s->rate)
+        return 0;
+    ec_rzui_window(a, a->track, &lo, &hi);
+    secs = (hi - lo) * (double)s->frames / (double)s->rate;
+    return secs > 1e-4 ? (float)(128.0 / (secs * 1000.0)) : 0;
+}
+
+/* where a tap at track point x lands: the nudge, then the snap (OFF, ZERO-X, TRANS within 30 ms, GRID of 16) */
+static float live_place(const ec_app_t *a, float x)
+{
+    const float upm = live_upm(a);
+    x += (float)LV->nudge * upm;
+    switch (LV->snap) {
+    case EC_LSNAP_ZEROX: {
+        const ec_ss_sample_t *smp = ec_app_track_sample(a, a->track);
+        if (smp) {
+            double lo, hi, p;
+            ec_rzui_window(a, a->track, &lo, &hi);
+            p = lo + (hi - lo) * clampf(x, 0, 128) / 128.0;
+            p = ec_razor_zero_cross(smp->data, smp->frames, (float)smp->rate, p, 0.01);
+            x = (float)((p - lo) / (hi - lo) * 128.0);
+        }
+    } break;
+    case EC_LSNAP_TRANS: {
+        float tr[EC_RZ_ONSET_WINDOWS], best = LIVE_TRANS_MS * upm;
+        const int n = ec_rzui_transients(a, a->track, tr, EC_RZ_ONSET_WINDOWS);
+        int i;
+        float to = x;
+        for (i = 0; i < n; i++)
+            if (fabsf(tr[i] - x) <= best)
+                best = fabsf(tr[i] - x), to = tr[i];
+        x = to;
+    } break;
+    case EC_LSNAP_GRID: x = floorf(x / 8.0f + 0.5f) * 8.0f; break;
+    default: break;
+    }
+    return clampf(x, 0, 128);
+}
+
+/* the slice (0-based) whose start is at x, -1 none */
+static int live_slice_from(const ec_razor_t *rz, int count, float x)
+{
+    int k;
+    for (k = 1; k < count; k++)
+        if (fabsf(rz->start[k] - x) < 1e-3f)
+            return k;
+    return -1;
+}
+
+void ec_rzui_live_stop(ec_app_t *a)
+{
+    if (!LV->run)
+        return;
+    LV->run = 0;
+    LV->head = -1;
+    ec_file_preview_stop();
+    if (LV->n) {
+        char m[24];
+        snprintf(m, sizeof m, "%d SLICES", ec_rzui_count(a));
+        say(a, m);
+    }
+    a->redraw = 1;
+}
+
+void ec_rzui_live_go(ec_app_t *a)
+{
+    static const double RATE[3] = {1.0, 0.5, 0.25};
+    double lo, hi;
+    if (LV->run) {
+        ec_rzui_live_stop(a);
+        return;
+    }
+    if (grid_refuses(a))
+        return;
+    if (!ec_app_track_sample(a, a->track)) {
+        say(a, "NO SAMPLE");
+        return;
+    }
+    ec_rzui_window(a, a->track, &lo, &hi);
+    ec_file_preview_region((float)lo, (float)hi);
+    ec_file_preview_rate(RATE[clampi(LV->rate, 0, 2)]);
+    if (!ec_file_preview_at(0, 0)) {               /* (the slot not ready: nothing plays) */
+        say(a, "NOT READY");
+        return;
+    }
+    LV->run = 1;
+    LV->track = a->track;
+    LV->undo = LV->cleared = 0;
+    LV->n = 0;
+    LV->head = 0;
+    LV->secs = 0;
+    LV->passes++;
+    U->zoom = 1;
+    U->focus = -1;
+    a->redraw = 1;
+}
+
+void ec_rzui_live_tick(ec_app_t *a)
+{
+    double f, hz, lo, hi;
+    const ec_ss_sample_t *s;
+    if (!LV->run)
+        return;
+    if (!ec_rzui_live(a) || a->track != LV->track || a->seq.playing) {   /* the lane or the track left: it ends */
+        ec_rzui_live_stop(a);
+        return;
+    }
+    if (!ec_file_preview_at(&f, &hz) || (s = ec_app_track_sample(a, a->track)) == 0) {   /* the window's end */
+        ec_rzui_live_stop(a);
+        return;
+    }
+    ec_rzui_window(a, a->track, &lo, &hi);
+    LV->head = clampf((float)((f - lo) / (hi - lo) * 128.0), 0, 128);
+    LV->secs = (float)((f - lo) * (double)s->frames / hz);
+    a->redraw = 1;
+}
+
+int ec_rzui_live_key(ec_app_t *a, int i)
+{
+    ec_razor_t *rz = &a->proj.razor[a->track];
+    float *v = a->proj.pat[a->proj.current].tr[a->track].v;
+    const float gap = LIVE_GAP_MS * live_upm(a) > 0.05f ? LIVE_GAP_MS * live_upm(a) : 0.05f;
+    float raw, x;
+    int count, k, hit = -1;
+    (void)i;
+    if (!LV->run || LV->head < 0)
+        return 0;
+    count = ec_rzui_count(a);
+    if (count >= EC_RZ_SLICES || LV->n >= EC_RZ_SLICES)
+        return 1;                                  /* FULL (the header says so) */
+    raw = LV->head;
+    x = live_place(a, raw);
+    if (LV->mode == EC_LIVE_NEW && !LV->cleared) {
+        if (x <= gap || x >= 128.0f - gap)
+            return 1;
+        if (!LV->undo) {
+            undoable(a, "LIVE CHOP", 0);
+            LV->undo = 1;
+        }
+        rz->start[0] = 0;                          /* the table starts over from one slice (slice 1 at 0) */
+        rz->end[0] = 128;
+        v[EC_P_SLICE_COUNT] = 1;
+        count = 1;
+        LV->cleared = 1;
+    }
+    for (k = 0; k < count; k++)
+        if (x >= rz->start[k] && x < rz->end[k])
+            hit = k;
+    if (hit < 0 || x - rz->start[hit] < gap || rz->end[hit] - x < gap)
+        return 1;                                  /* too close to an edge (or in a gap): no empty slices */
+    if (!LV->undo) {
+        undoable(a, "LIVE CHOP", 0);
+        LV->undo = 1;
+    }
+    if (LV->mode == EC_LIVE_NEW && hit == count - 1) {   /* NEW: the marks append (the steps keep their numbers) */
+        rz->end[hit] = x;
+        rz->start[hit + 1] = x;
+        rz->end[hit + 1] = 128;
+        rz->mute[hit + 1] = 0;
+        v[EC_P_SLICE_COUNT] = (float)(count + 1);
+    } else
+        ec_razor_add(&a->proj, a->track, hit + 1, x);   /* ADD (or a snap that went back): a split, steps follow */
+    LV->raw[LV->n] = raw;
+    LV->at[LV->n] = x;
+    LV->n++;
+    LV->mark_ms = a->ms ? a->ms : 1;
+    U->sel = hit + 2;
+    U->focus = -1;
+    changed(a);
+    return 1;
+}
+
+/* a mark taken back: the slice it started joins the one before (NEW's last slice simply goes) */
+static void live_unmark(ec_app_t *a, float at)
+{
+    ec_razor_t *rz = &a->proj.razor[a->track];
+    float *v = a->proj.pat[a->proj.current].tr[a->track].v;
+    const int count = ec_rzui_count(a), k = live_slice_from(rz, count, at);
+    if (k < 1)
+        return;
+    rz->end[k - 1] = rz->end[k];
+    if (k == count - 1 && LV->mode == EC_LIVE_NEW)
+        v[EC_P_SLICE_COUNT] = (float)(count - 1);
+    else
+        ec_razor_delete(&a->proj, a->track, k + 1);
+}
+
+int ec_rzui_live_f1(ec_app_t *a)
+{
+    if (!LV->run)
+        return 0;
+    if (LV->n > 0) {
+        LV->n--;
+        live_unmark(a, LV->at[LV->n]);
+        U->sel = clampi(U->sel - 1, 1, ec_rzui_count(a));
+        changed(a);
+    }
+    return 1;
+}
+
+/* NUDGE turned: the last pass's marks move with it (each re-snapped, kept between its neighbours) */
+static void live_renudge(ec_app_t *a)
+{
+    ec_razor_t *rz = &a->proj.razor[a->track];
+    const int count = ec_rzui_count(a);
+    int j;
+    if (a->track != LV->track)
+        return;
+    for (j = 0; j < LV->n; j++) {
+        const int k = live_slice_from(rz, count, LV->at[j]);
+        float x;
+        if (k < 1)
+            continue;
+        x = live_place(a, LV->raw[j]);
+        x = clampf(x, rz->start[k - 1] + 0.01f, rz->end[k] - 0.01f);
+        if (fabsf(rz->end[k - 1] - rz->start[k]) < 1e-3f)
+            rz->end[k - 1] = x;
+        rz->start[k] = x;
+        LV->at[j] = x;
+    }
+}
+
+static float live_value(int id)
+{
+    switch (id) {
+    case EC_RZ_LMODE: return (float)LV->mode;
+    case EC_RZ_LSNAP: return (float)LV->snap;
+    case EC_RZ_LRATE: return (float)LV->rate;
+    default: return (float)LV->nudge;
+    }
+}
+
+static void live_format(int id, float x, char *out, int cap)
+{
+    static const char *const SN[EC_NLSNAP] = {"OFF", "ZERO-X", "TRANS", "GRID"};
+    static const char *const RT[3] = {"1X", "1/2X", "1/4X"};
+    switch (id) {
+    case EC_RZ_LMODE: snprintf(out, (size_t)cap, "%s", (int)x ? "ADD" : "NEW"); break;
+    case EC_RZ_LSNAP: snprintf(out, (size_t)cap, "%s", SN[clampi((int)x, 0, EC_NLSNAP - 1)]); break;
+    case EC_RZ_LRATE: snprintf(out, (size_t)cap, "%s", RT[clampi((int)x, 0, 2)]); break;
+    default: snprintf(out, (size_t)cap, "%dMS", (int)x); break;
+    }
+}
+
+static float live_frac(int id, float x)
+{
+    switch (id) {
+    case EC_RZ_LMODE: return x;
+    case EC_RZ_LSNAP: return x / (float)(EC_NLSNAP - 1);
+    case EC_RZ_LRATE: return 1.0f - x / 2.0f;
+    default: return (x + EC_LIVE_NUDGE_MAX) / (2.0f * EC_LIVE_NUDGE_MAX);
+    }
+}
+
+static void live_edit(ec_app_t *a, int id, int det)
+{
+    switch (id) {
+    case EC_RZ_LMODE: LV->mode = clampi(LV->mode + det, 0, 1); break;
+    case EC_RZ_LSNAP: LV->snap = clampi(LV->snap + det, 0, EC_NLSNAP - 1); break;
+    case EC_RZ_LRATE:
+        if (LV->run)                               /* (the pass's speed is set when it starts) */
+            say(a, "NEXT PASS");
+        LV->rate = clampi(LV->rate + det, 0, 2);
+        break;
+    default: {
+        const int was = LV->nudge;
+        LV->nudge = clampi(LV->nudge + det, -EC_LIVE_NUDGE_MAX, EC_LIVE_NUDGE_MAX);
+        if (LV->nudge != was && LV->n) {
+            undoable(a, "NUDGE", 0x5F42u);
+            live_renudge(a);
+            changed(a);
+        }
+    } break;
+    }
+    a->redraw = 1;
 }

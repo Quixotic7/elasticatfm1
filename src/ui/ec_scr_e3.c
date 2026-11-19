@@ -46,8 +46,151 @@ static int slice_at(const ec_razor_t *rz, int count, float x)
     return hit;
 }
 
+/* 0.6.97 (Elasticat issue 1): LIVE CHOP, the SLICE page's P4: the whole window (no zoom), the slices' edges dark
+ * behind the wave. A pass: the header bar on the accent (ALERT at 32 slices), the slice being cut a cream block up to
+ * the playhead, what is still to come dim, ADD's new marks accent lines. Between passes: the selected slice's block,
+ * every slice number that fits. */
+static void live_screen(const ec_app_t *a, const ec_page_t *pg)
+{
+    const ec_razor_t *rz = ec_rzui_view(a);
+    const ec_ss_sample_t *smp = ec_app_track_sample(a, a->track);
+    const int run = ec_live.run;
+    const int fresh = run && ec_live.mode == EC_LIVE_NEW && !ec_live.cleared;   /* NEW before its first mark: drawn
+                                                    * as one slice (the table starts over at the first tap) */
+    const int count = fresh ? 1 : ec_rzui_count(a);
+    const int top = 22, bot = 57, x0 = 2, x1 = W - 2, span = x1 - x0;
+    const float head = run ? ec_live.head : -1.0f;
+    char t[32], r[16];
+    double lo, hi;
+    int k, cur, sel = ec_rzui.sel < 1 ? 1 : ec_rzui.sel > count ? count : ec_rzui.sel;
+#define PX(x) (x0 + (int)((x) / 128.0f * (float)span))
+    cur = fresh ? 1 : run ? slice_at(rz, count, head < 128 ? head : 127.99f) : sel;
+    if (run)
+        snprintf(r, sizeof r, "MARK %02d", ec_live.n);
+    else if (ec_live.passes)
+        snprintf(r, sizeof r, "%d SLICES", count);
+    else
+        snprintf(r, sizeof r, "READY");
+    ec_scr_header_page(a, run ? "LIVE CHOP" : "FILE/LIVE", 2, r);
+    if (run && !ec_hdr_custom()) {                 /* a pass: the title bar on the accent, ALERT when full */
+        const int full = ec_rzui_live_full(a);
+        R(full ? EC_C_ALERT : EC_C_ACC, 14, 0, W - 14 - 11, 10);
+        T(EC_C_BG, "LIVE CHOP", 17, 3, EC_AL_LEFT);
+        if (full)
+            snprintf(r, sizeof r, "FULL %d", EC_RZ_SLICES);
+        T(EC_C_BG, r, W - 14, 3, EC_AL_RIGHT);
+    }
+    if (run) {
+        snprintf(t, sizeof t, "SLICES %02d/%02d", count, EC_RZ_SLICES);
+        T(EC_C_L8, t, 2, 13, EC_AL_LEFT);
+        snprintf(r, sizeof r, "%.2fS", (double)ec_live.secs);
+        T(EC_C_L15, r, W - 2, 13, EC_AL_RIGHT);
+    } else if (!ec_live.passes) {
+        T(EC_C_L8, "PLAY/B11 GO", 2, 13, EC_AL_LEFT);
+        T(EC_C_L8, "KEYS MARK", W - 2, 13, EC_AL_RIGHT);
+    } else {
+        snprintf(t, sizeof t, "SLICE %02d/%02d", sel, count);
+        T(EC_C_L8, t, 2, 13, EC_AL_LEFT);
+        T(EC_C_L8, "PLAY AGAIN", W - 2, 13, EC_AL_RIGHT);
+    }
+    ec_rzui_window(a, a->track, &lo, &hi);
+    if (!smp) {
+        ec_gfx_dots_h(x0, x1, (top + bot) / 2, 2, EC_C_L3);
+        T2(EC_C_L5, "NO SAMPLE", W / 2, top + 10, EC_AL_CENTER);
+    } else {
+        const int mid = (top + bot) / 2, half = (bot - top) / 2;
+        const double f0 = lo * smp->frames, f1 = hi * smp->frames;
+        float b0 = 0, b1 = 0;                      /* the cream block (track space) */
+        int c;
+        if (cur >= 1) {
+            b0 = fresh ? 0 : rz->start[cur - 1];
+            b1 = run ? head : rz->end[cur - 1];
+        }
+        if (b1 > b0)
+            R(EC_C_L15, PX(b0), top - 2, PX(b1) - PX(b0), bot - top + 4);
+        for (k = 1; k < count; k++) {              /* the edges, dark, behind the wave */
+            const int px = PX(rz->start[k]);
+            if (k == cur - 1 || k == cur)
+                continue;
+            R(EC_C_L3, px & ~1, top - 2, 2, bot - top + 6);
+        }
+        for (c = 0; c + 1 < span; c += 2) {
+            const double a0 = f0 + (f1 - f0) * c / span, a1 = f0 + (f1 - f0) * (c + 2) / span;
+            uint32_t i0 = a0 < 0 ? 0 : (uint32_t)a0, i1 = a1 < 0 ? 0 : (uint32_t)a1, i, step;
+            const float x = 128.0f * ((float)c + 1.0f) / (float)span;
+            const int sl = slice_at(rz, count, x);
+            int pk = 0, h, col;
+            if (i1 >= smp->frames)
+                i1 = smp->frames - 1;
+            if (i1 < i0)
+                i1 = i0;
+            step = (i1 - i0) / 24 + 1;
+            for (i = i0; i <= i1; i += step) {
+                int l = smp->data[2 * (size_t)i], rr = smp->data[2 * (size_t)i + 1];
+                l = l < 0 ? -l : l;
+                rr = rr < 0 ? -rr : rr;
+                pk = l > pk ? l : pk;
+                pk = rr > pk ? rr : pk;
+            }
+            h = (int)((long)pk * (half - 1) / 32768);
+            if (x >= b0 && x < b1)
+                col = EC_C_BG;                     /* (inside the cream block) */
+            else if (run)
+                col = x > head ? EC_C_L5 : EC_C_L12;   /* still to come: dim */
+            else
+                col = !sl || rz->mute[sl - 1] ? EC_C_L5 : EC_C_L12;
+            ec_gfx_rect(x0 + c, mid - h, 2, 2 * h + 2, col);
+        }
+        if (run && ec_live.mode == EC_LIVE_ADD)    /* ADD: this pass's marks, accent lines in front */
+            for (k = 0; k < ec_live.n; k++)
+                R(EC_C_ACC, PX(ec_live.at[k]), top - 2, 1, bot - top + 4);
+        if (run)
+            ec_kit_playhead(PX(head) > x1 - 2 ? x1 - 2 : PX(head), top - 2, bot + 2);
+        int all = 1;                               /* the numbers: all of them when every one fits, else the current */
+        for (k = 0; k < count && all; k++) {
+            char n[4];
+            snprintf(n, sizeof n, "%d", k + 1);
+            if (PX(run && k == cur - 1 ? head : rz->end[k]) - PX(fresh ? 0 : rz->start[k]) < TW(n) + 2 &&
+                !(run && rz->start[k] > head) && k != cur - 1)
+                all = 0;
+        }
+        for (k = 0; k < count; k++) {             /* the slice numbers, where they fit */
+            char n[4];
+            const int pa = PX(fresh ? 0 : rz->start[k]), pb = PX(run && k == cur - 1 ? head : rz->end[k]);
+            int col = k == cur - 1 ? EC_C_L15 : EC_C_L8, j;
+            snprintf(n, sizeof n, "%d", k + 1);
+            if (pb - pa < TW(n) + 2 || (run && rz->start[k] > head) || (!all && k != cur - 1))
+                continue;
+            if (run && ec_live.mode == EC_LIVE_ADD)
+                for (j = 0; j < ec_live.n; j++)
+                    if (fabsf(ec_live.at[j] - rz->start[k]) < 1e-3f && k != cur - 1)
+                        col = EC_C_ACC;
+            T(col, n, (pa + pb) / 2 + 1, bot + 5, EC_AL_CENTER);
+        }
+    }
+    {                                              /* the pads strip: this bank (a pass: every cell, the free ones dark) */
+        const float cw = (float)(W - 4) / 16.0f;
+        const int bank = cur > 0 ? (cur - 1) / 16 : 0;
+        for (k = 0; k < 16; k++) {
+            const int sl = bank * 16 + k + 1, x = (int)(2 + k * cw + 0.5f), w = (int)(cw + 0.5f) - 2;
+            if (sl == cur)
+                R(EC_C_L15, x, 69, w, 3);
+            else if (sl <= count && !(run && ec_live.mode == EC_LIVE_NEW && sl > cur))
+                R(rz->mute[sl - 1] ? EC_C_L3 : EC_C_L8, x, 70, w, 2);
+            else if (run)
+                R(EC_C_L3, x, 70, w, 2);
+        }
+    }
+#undef PX
+    ec_scr_cells(a, pg);
+}
+
 void ec_scr_razor(const ec_app_t *a, const ec_page_t *pg)
 {
+    if (ec_rzui_live(a)) {                         /* 0.6.97: LIVE CHOP */
+        live_screen(a, pg);
+        return;
+    }
     const ec_razor_t *rz = ec_rzui_view(a);   /* 0.6.56: a grid track: its grid */
     const ec_ss_sample_t *smp = ec_app_track_sample(a, a->track);
     const int count = ec_rzui_count(a);

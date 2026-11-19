@@ -1566,6 +1566,7 @@ void ec_app_tick(const ec_input_t *in)
     ec_pn_tick(in);                                /* 0.6.0: the panel (ec_panel.c), the live controls */
     ec_rec_tick();                                 /* E6: a take ended -> its slot, the WAV writer */
     ec_file_tick();                                /* 0.6.0: FILE's preview */
+    ec_rzui_live_tick(A);                          /* 0.6.97: LIVE CHOP's pass */
     ec_liverec_tick();                             /* 0.6.0: live REC (FIXED's end) */
     ec_e5_tick();                                  /* E5: prompts, the preview */
     ec_pf_tick();                                  /* 0.6.1: the project file's save / load */
@@ -1798,6 +1799,16 @@ void ec_app_ui_info(char *buf, uint32_t n)
             l = (uint32_t)strlen(buf);
             snprintf(buf + l, n - l, " pvlo:%d pvhi:%d pvhold:%d pvkeys:%x pvpos:%d", (int)A->pn.pv_lo, (int)A->pn.pv_hi, A->pn.pv_hold, (unsigned)A->pn.pv_keys, (int)A->pn.pv_pos);
             l = (uint32_t)strlen(buf);
+            {   /* 0.6.97: LIVE CHOP: the lane, the pass, its marks, the slices, the settings, the first marks */
+                char mk[64] = "-";
+                int j, o = 0;
+                for (j = 0; j < ec_live.n && j < 6 && o < (int)sizeof mk - 8; j++)
+                    o += snprintf(mk + o, sizeof mk - (size_t)o, "%s%.1f", j ? "," : "", (double)ec_live.at[j]);
+                snprintf(buf + l, n - l, " live:%d lrun:%d lmarks:%d lcount:%d lmode:%d lsnap:%d lrate:%d lnudge:%d lat:%s",
+                         ec_rzui_live(A), ec_live.run, ec_live.n, ec_rzui_count(A), ec_live.mode, ec_live.snap,
+                         ec_live.rate, ec_live.nudge, mk);
+                l = (uint32_t)strlen(buf);
+            }
             snprintf(buf + l, n - l, " ppos:%d warp:%d gspd:%d grains:%d gmean:%d gmin:%d gmax:%d",
                      (int)(st.pos_sample * 1000.0f + 0.5f), iv(ec_app_params(A), EC_P_MODE),
                      (int)(ec_app_params(A)[EC_P_GRAIN_SPEED] * 100.0f + 0.5f), ng,

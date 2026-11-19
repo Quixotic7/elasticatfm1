@@ -525,11 +525,16 @@ static void leds_black(void)
                 l[10] = P->pv_play ? EC_LED_LIT : EC_LED_MID;
                 break;
             }
-            if (pic == EC_PIC_RAZOR) {             /* 0.6.15: B1..B3 the pages, B9 EVEN, B10 CHOP, B11 the preview */
-                for (i = 0; i < 3; i++)
+            if (pic == EC_PIC_RAZOR) {             /* 0.6.15: B1..B3 the pages, B9 EVEN, B10 CHOP, B11 the preview;
+                                                    * 0.6.97: B4 LIVE CHOP (a pass: only B4 and B11, which blinks) */
+                for (i = 0; i < 4; i++)
                     l[i] = A->ux.lane[EC_CAT_FILE] == i ? EC_LED_LIT : EC_LED_DIM;
                 l[8] = l[9] = EC_LED_MID;
                 l[10] = P->pv_play ? EC_LED_LIT : EC_LED_MID;
+                if (ec_live.run) {
+                    l[0] = l[1] = l[2] = l[8] = l[9] = EC_LED_OFF;
+                    l[10] = blink(250) ? EC_LED_LIT : EC_LED_DIM;
+                }
                 break;
             }
             for (i = 1; i <= EC_NBKEY; i++)
@@ -626,6 +631,9 @@ static void leds_buttons(void)
     } else if (ec_app_mode() == EC_MODE_KEYBOARD) {
         ec_plat_led_button(EC_B_OCTDN, P->oct < 0 ? EC_LED_LIT : EC_LED_DIM);
         ec_plat_led_button(EC_B_OCTUP, P->oct > 0 ? EC_LED_LIT : EC_LED_DIM);
+    } else if (ec_live.run) {                      /* 0.6.97: LIVE CHOP, a pass: F1 takes the last mark back */
+        ec_plat_led_button(EC_B_OCTDN, ec_live.n ? EC_LED_LIT : EC_LED_DIM);
+        ec_plat_led_button(EC_B_OCTUP, EC_LED_OFF);
     } else if (ec_rzui_active(A)) {
         ec_plat_led_button(EC_B_OCTDN, EC_LED_LIT);
         ec_plat_led_button(EC_B_OCTUP, EC_LED_LIT);
@@ -828,6 +836,9 @@ static void button_labels(void)
     } else if (A->fn) {
         L(EC_LBL_BTN0 + EC_B_OCTDN, "UNDO");      /* 0.6.55 (owner): undo / redo in the SLICE editor too */
         L(EC_LBL_BTN0 + EC_B_OCTUP, "REDO");
+    } else if (ec_live.run) {                      /* 0.6.97: LIVE CHOP, a pass */
+        L(EC_LBL_BTN0 + EC_B_OCTDN, "UNMARK");
+        L(EC_LBL_BTN0 + EC_B_OCTUP, "");
     } else if (ec_rzui_active(A)) {
         L(EC_LBL_BTN0 + EC_B_OCTDN, "DELETE");
         L(EC_LBL_BTN0 + EC_B_OCTUP, "SPLIT");
@@ -921,7 +932,9 @@ static void white_labels(void)
                 break;
             case EC_CAT_PAT: snprintf(b, sizeof b, "%c%d", 'A' + P->bank, i + 1); break;
             default:
-                if (ec_rzui_active(A))
+                if (ec_live.run && ec_rzui_live(A))
+                    snprintf(b, sizeof b, "MARK");   /* 0.6.97: LIVE CHOP, a pass */
+                else if (ec_rzui_active(A))
                     snprintf(b, sizeof b, "%s %d", A->fn ? "MUTE" : "SLICE", (ec_rzui.sel - 1) / 16 * 16 + i + 1);
                 else
                     snprintf(b, sizeof b, "%d", A->step_page * 16 + i + 1);
@@ -1002,12 +1015,14 @@ static void black_labels(void)
                 static const char *const BR[EC_NBKEY] = {"UP", "INTO", "", "", "", "", "", "", "REMOVE", "ADD", "+/- POOL"};   /* 0.6.44: B11 click; held: the preview */
                 static const char *const PO[EC_NBKEY] = {"", "", "", "", "", "", "", "", "FREE", "ASSIGN", "MOVE"};
                 static const char *const ED[EC_NBKEY] = {"P1", "P2", "", "", "", "", "", "", "AUTO BPM", "RECALC", "PREVIEW"};
-                static const char *const RZ[EC_NBKEY] = {"P1", "P2", "P3", "", "", "", "", "", "EVEN", "CHOP", "PREVIEW"};
+                static const char *const RZ[EC_NBKEY] = {"P1", "P2", "P3", "LIVE", "", "", "", "", "EVEN", "CHOP", "PREVIEW"};
                 const int pic = ec_file_page();
                 if (pic == EC_PIC_POOL && (i == 8 || i == 9 || i == 10))
                     s = PO[i];
                 else if (pic == EC_PIC_EDITOR)
                     s = ED[i];
+                else if (pic == EC_PIC_RAZOR && i == 10 && ec_rzui_live(A))
+                    s = ec_live.run ? "STOP" : "GO";   /* 0.6.97: LIVE CHOP */
                 else if (pic == EC_PIC_RAZOR)
                     s = RZ[i];
                 else if (ec_file_key_page(i + 1) >= 0) {

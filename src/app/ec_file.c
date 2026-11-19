@@ -466,9 +466,35 @@ static void pv_span(void)
     P->pv_hi = (double)x->frames * (hi + 1) / 16.0;
 }
 
+/* 0.6.97: LIVE CHOP's RATE (1, 1/2, 1/4): the region plays slower (tape-style); every other preview at 1 */
+static double g_pv_rate = 1.0;
+void ec_file_preview_rate(double r) { g_pv_rate = r > 0 && r <= 1 ? r : 1.0; }
+
+int ec_file_preview_at(double *f01, double *hz)
+{
+    const ec_ss_sample_t *x = P->pv_state == EC_PV_READY ? ec_ss_ready(P->pv_handle) : 0;
+    if (P->pv_play != 1 || !x || !x->frames)
+        return 0;
+    if (f01)
+        *f01 = P->pv_pos / (double)x->frames;
+    if (hz)
+        *hz = x->rate ? (double)x->rate : (double)EC_FS;
+    return 1;
+}
+
+void ec_file_preview_stop(void)
+{
+    P->pv_play = 0;
+    P->pv_hold = 0;
+    P->pv_lo = P->pv_hi = 0;
+    g_pv_rate = 1.0;
+    A->redraw = 1;
+}
+
 /* 0.6.15 (owner): the track's slot heard from fraction f0 to f1 of its sample, once (the editors' B11, a slice) */
 void ec_file_preview_region(float f0, float f1)
 {
+    g_pv_rate = 1.0;
     const int s = ec_app_track_slot(A, A->track);
     const ec_ss_sample_t *x;
     if (!slot_has(s))
@@ -526,7 +552,7 @@ void ec_file_preview_mix(int16_t *out, uint32_t n)
     uint32_t k;
     if (P->pv_play != 1 || P->pv_state != EC_PV_READY || (x = ec_ss_ready(P->pv_handle)) == 0)
         return;
-    step = x->rate ? (double)x->rate / (double)EC_FS : 1.0;
+    step = (x->rate ? (double)x->rate / (double)EC_FS : 1.0) * g_pv_rate;
     for (k = 0; k < n; k++) {
         uint32_t i;
         int c;
@@ -536,6 +562,7 @@ void ec_file_preview_mix(int16_t *out, uint32_t n)
             else {
                 P->pv_play = 0;
                 P->pv_lo = P->pv_hi = 0;
+                g_pv_rate = 1.0;
                 A->redraw = 1;
                 return;
             }
@@ -543,6 +570,7 @@ void ec_file_preview_mix(int16_t *out, uint32_t n)
         i = (uint32_t)P->pv_pos;
         if (i >= x->frames) {
             P->pv_play = 0;
+            g_pv_rate = 1.0;
             A->redraw = 1;
             return;
         }
@@ -1215,11 +1243,16 @@ void ec_file_black(int key, int down)
         return;
     }
     if (pic == EC_PIC_RAZOR) {                     /* 0.6.15 (owner): the slice editor's keys are its own: B1..B3 its
-                                                    * pages, B9 EVEN, B10 CHOP (transients), B11 the slice's preview */
-        if (key >= 1 && key <= 3) {
+                                                    * pages, B9 EVEN, B10 CHOP (transients), B11 the slice's preview;
+                                                    * 0.6.97: B4 LIVE CHOP, where B11 starts / stops a pass */
+        if (ec_live.run && key != 11)
+            return;                                /* (a pass running: only B11 stops it) */
+        if (key >= 1 && key <= 4) {
             A->ux.lane[EC_CAT_FILE] = key - 1;
             A->redraw = 1;
-        } else if (key == 9)
+        } else if (key == 11 && ec_rzui_live(A))
+            ec_rzui_live_go(A);
+        else if (key == 9)
             ec_rzui_even(A);
         else if (key == 10)
             ec_rzui_autochop(A);

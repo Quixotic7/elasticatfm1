@@ -889,6 +889,16 @@ static void test_mix(void)
     btn(FM1P_B_GLO, 0);
     run(20);
     CHECK(!A->ux.solo && ec_project_track(&A->proj, 2)->v[EC_P_MUTE] < 0.5f, "FILL + a track key: every mute and solo off");
+    tapkey(0, wkey(5), 40);                                   /* 0.6.95 (owner, issue 2): a double-tap solos */
+    tapkey(0, wkey(5), 40);
+    CHECK(A->ux.solo == 1u << 4 && A->track == 4, "W5 double-tapped: T5 solo (and selected)");
+    tapkey(0, wkey(5), 40);
+    tapkey(0, wkey(5), 40);
+    CHECK(!A->ux.solo, "double-tapped again: unsolo");
+    tapkey(0, wkey(2), 40);
+    run(400);
+    tapkey(0, wkey(2), 40);
+    CHECK(!A->ux.solo && A->track == 1, "two taps far apart: only a select");
     tapkey(1, bkey(3), 40);
     CHECK(ec_app_params(A)[EC_P_RATE] == 7, "B3: rate 1/2");
     tapkey(1, bkey(10), 40);

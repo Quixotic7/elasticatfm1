@@ -1737,3 +1737,9 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
 - P1: B11 held + K3 does nothing (it made a hidden edit). P2: B11 + a page past the end puts the added pages in the
   loop even with a page muted. P4: KEYBOARD's target step follows a shorter length (outside a CAPTURE take).
 - Tests: test_ux (test_chords live key over steps, test_qa094), test_kb_rec adjusted; QA repros re-run.
+
+## 91. 0.6.95: a double-tap solos a track (owner, Elasticat issue 2, 2026-11-18)
+
+- MIX: a track key (W1..W6) double-tapped (the second tap within EC_DTAP_MS, 300 ms, of the first's release) solos
+  that track; double-tapped again it is unsoloed (as a page key's double-tap solos a page). A single tap still
+  selects, a hold still mutes, SHIFT + a key still toggles solo. test_ux.

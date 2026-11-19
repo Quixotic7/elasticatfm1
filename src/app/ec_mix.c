@@ -29,12 +29,24 @@ void ec_mix_track_down(int i)
 
 void ec_mix_track_up(int i)
 {
+    static int last = -1;                          /* 0.6.95: the track key tapped last, and when */
+    static uint32_t last_ms;
     const uint16_t bit = (uint16_t)(1u << i);
     if (!(P->trk_down & bit))
         return;
     P->trk_down &= (uint16_t)~bit;
-    if (!(P->trk_used & bit))                      /* a tap: select */
-        ec_pn_select_target(i);
+    if (!(P->trk_used & bit)) {                    /* a tap: select; 0.6.95 (owner, issue 2): a double-tap solos the
+                                                    * track (again: unsolo), as a page key's double-tap */
+        if (i < EC_NTRACK && last == i && A->ms - last_ms < EC_DTAP_MS) {
+            ec_app_toggle_solo(i);
+            last = -1;
+        } else {
+            ec_pn_select_target(i);
+            last = i;
+            last_ms = A->ms;
+        }
+    } else
+        last = -1;
     P->trk_used &= (uint16_t)~bit;
 }
 

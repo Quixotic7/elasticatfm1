@@ -1035,7 +1035,7 @@ static void black_labels(void)
                     s = i == 9 ? "ASSIGN" : i == 10 ? "PREVIEW" : "";
             } break;
             case EC_MODE_PROJECTS: {               /* 0.6.42 */
-                static const char *const PK[11] = {"NEW", "RENAME", "", "", "", "DELETE", "", "", "SAVE AS",
+                static const char *const PK[11] = {"NEW", "RENAME", "", "", "", "DELETE", "", "EXPORT", "SAVE AS",
                                                    "SAVE", "LOAD"};   /* 0.6.46 */
                 s = PK[i];
             } break;

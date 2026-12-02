@@ -1572,6 +1572,7 @@ void ec_app_tick(const ec_input_t *in)
     ec_pf_tick();                                  /* 0.6.1: the project file's save / load */
     ec_as_tick();                                  /* 0.6.65: APP SETTINGS' folder copy */
     ec_ui_tick();                                  /* 0.6.72: the track, mode and pages across a restart */
+    ec_stems_tick();                               /* 0.6.98: stem export */
     ec_prj_tick();                                 /* 0.6.42: PROJECTS follows the list, wants the card */
     /* autosave: stopped, dirty, quiet for a moment */
     if (A->dirty && !A->seq.playing && A->ms - A->dirty_ms > AUTOSAVE_MS && A->load_slot < 0 &&
@@ -1617,7 +1618,9 @@ void ec_app_audio(int16_t *out, uint32_t frames)
             g_inbuf[i] = i < 2 * in_n ? (float)in[i] / 32768.0f : 0.0f;
         ec_dsp_input(A->dsp, in ? g_inbuf : NULL, (int)n);
         ec_rec_pre(n);
+        ec_stems_pre();                            /* 0.6.98: stem export */
         ec_seq_render(&A->seq, g_buf, (int)n);
+        ec_stems_post();
         for (i = 0; i < 2 * n; i++) {
             const float x = g_buf[i] * 32767.0f;
             out[2 * done + i] = (int16_t)(x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (int)x);

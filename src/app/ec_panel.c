@@ -1436,6 +1436,10 @@ void ec_pn_tick(const void *vin)
         }
         last = m;
     }
+    if ((in->btn_down || in->key_down) && ec_stems_busy()) {
+        ec_stems_cancel();                         /* 0.6.98: any key or button stops an export (and does nothing else) */
+        return;
+    }
     if (in->btn_down || in->key_down) {
         ec_ui_touched();
         dismiss();

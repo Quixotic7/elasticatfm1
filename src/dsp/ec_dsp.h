@@ -464,6 +464,12 @@ int   ec_dsp_grains(ec_dsp_t *dsp, int track, ec_grain_view_t *out);
 /* E4: bus 0 S1, 1 S2, 2 master insert */
 void  ec_dsp_bus_params(ec_dsp_t *dsp, int bus, const ec_fx_params_t *p);
 void  ec_dsp_bus_status(const ec_dsp_t *dsp, int bus, ec_bus_status_t *st);
+/* 0.6.98: stem capture: buf holds EC_DSP_STEMS stereo stems of cap frames each (stem k at buf + k * 2 * cap: T1..T6
+ * as each track reaches the master, S1 / S2 the send returns, MIX the output); the frames rendered next go from 0 on
+ * (ec_dsp_stems_frames counts them). NULL: off */
+#define EC_DSP_STEMS 9
+void  ec_dsp_stems(ec_dsp_t *dsp, float *buf, int cap);
+int   ec_dsp_stems_frames(const ec_dsp_t *dsp);
 void  ec_dsp_master_peak(const ec_dsp_t *dsp, float *l, float *r);
 int   ec_dsp_total_voices(const ec_dsp_t *dsp);
 /* 0.6.1: the counted load (ec_load.c), smoothed over ~0.25 s: what runs, weighted by its measured wasm3 cost; 1.0 =

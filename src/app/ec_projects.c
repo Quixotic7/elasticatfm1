@@ -157,6 +157,7 @@ void ec_prj_black(int key)
         if (g.sel[0])
             ask(EC_PRJ_ASK_DELETE, g.sel);
         break;
+    case 8: ec_stems_start(); break;               /* 0.6.98 (owner): B8 EXPORT, the pattern's stems */
     case 9: save_plus(); break;                    /* 0.6.46 (owner): B9 SAVE AS (+1), B10 SAVE, B11 LOAD (as SAMPLES) */
     case 10: save(); break;
     case 11: load(); break;

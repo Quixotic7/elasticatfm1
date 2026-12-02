@@ -1169,6 +1169,11 @@ void ec_dsp_process(ec_dsp_t *d, float *out, int frames)
         int n = end - pos;
 
         for (int i = 0; i < n; ++i) d->ml[i] = d->mr[i] = d->s1l[i] = d->s1r[i] = d->s2l[i] = d->s2r[i] = 0.f;
+        float *stem = d->stem_buf && d->stem_at + end <= d->stem_cap ? d->stem_buf : 0;   /* 0.6.98: stems */
+        const int sat = d->stem_at + pos, scap = 2 * d->stem_cap;
+        if (stem)
+            for (int k = 0; k < EC_TRACKS; ++k)
+                memset(stem + k * scap + 2 * sat, 0, sizeof(float) * 2 * (size_t)n);
         for (int ti = 0; ti < EC_TRACKS; ++ti) {
             const int to_neighbor = ti + 1 < EC_TRACKS && d->tr[ti + 1].p.machine == EC_MACH_NEIGHBOR;
             if (d->tr[ti].idle) {                      /* E4: the idle CPU saver */
@@ -1186,12 +1191,24 @@ void ec_dsp_process(ec_dsp_t *d, float *out, int frames)
                 continue;
             }
             for (int i = 0; i < n; ++i) { d->ml[i] += d->bl[i]; d->mr[i] += d->br[i]; }
+            if (stem)                                  /* 0.6.98: the track as it reaches the master */
+                for (int i = 0; i < n; ++i) {
+                    stem[ti * scap + 2 * (sat + i)] = d->bl[i];
+                    stem[ti * scap + 2 * (sat + i) + 1] = d->br[i];
+                }
         }
         /* E4: the S1 / S2 returns (DUCK keyed by the tracks' sum), then the master insert (key = its input) */
         ec_fx_process(&d->bus[0], &d->busp[0], d->bpm, d->ml, d->mr, d->s1l, d->s1r, n);
         ec_fx_process(&d->bus[1], &d->busp[1], d->bpm, d->ml, d->mr, d->s2l, d->s2r, n);
         bus_peak(d->bus_peak[0], d->s1l, d->s1r, n);
         bus_peak(d->bus_peak[1], d->s2l, d->s2r, n);
+        if (stem)                                      /* 0.6.98: the send returns */
+            for (int i = 0; i < n; ++i) {
+                stem[6 * scap + 2 * (sat + i)] = d->s1l[i];
+                stem[6 * scap + 2 * (sat + i) + 1] = d->s1r[i];
+                stem[7 * scap + 2 * (sat + i)] = d->s2l[i];
+                stem[7 * scap + 2 * (sat + i) + 1] = d->s2r[i];
+            }
         for (int i = 0; i < n; ++i) {
             d->ml[i] += d->s1l[i] + d->s2l[i];
             d->mr[i] += d->s1r[i] + d->s2r[i];
@@ -1209,6 +1226,11 @@ void ec_dsp_process(ec_dsp_t *d, float *out, int frames)
             float l = soft_limit(d->ml[i] * v), r = soft_limit(d->mr[i] * v);
             o[2 * i] = l;
             o[2 * i + 1] = r;
+            if (stem) {                                /* 0.6.98: the mix, at full volume (the panel's VOL is the
+                                                        * listening level, not the export's) */
+                stem[8 * scap + 2 * (sat + i)] = soft_limit(d->ml[i]);
+                stem[8 * scap + 2 * (sat + i) + 1] = soft_limit(d->mr[i]);
+            }
             float a = fabsf(l), b = fabsf(r);
             if (a > d->peak_l) d->peak_l = a;
             if (b > d->peak_r) d->peak_r = b;
@@ -1219,6 +1241,7 @@ void ec_dsp_process(ec_dsp_t *d, float *out, int frames)
     }
     while (ei < q->n) handle_event(d, &q->ev[ei++]);
     q->n = 0;
+    if (d->stem_buf && d->stem_at + frames <= d->stem_cap) d->stem_at += frames;   /* 0.6.98 */
     for (int i = 0; i < EC_TRACKS; ++i) d->tr[i].ui_pos = track_pos(&d->tr[i]);
     ec_load_update(d, frames);                         /* 0.6.1: the counted load */
 }
@@ -1282,6 +1305,14 @@ void ec_dsp_bus_params(ec_dsp_t *d, int bus, const ec_fx_params_t *p)
     if (bus < 0 || bus > 2 || !p) return;
     d->busp[bus] = *p;
 }
+
+void ec_dsp_stems(ec_dsp_t *d, float *buf, int cap)
+{
+    d->stem_buf = cap > 0 ? buf : 0;
+    d->stem_cap = cap;
+    d->stem_at = 0;
+}
+int ec_dsp_stems_frames(const ec_dsp_t *d) { return d->stem_buf ? d->stem_at : 0; }
 
 void ec_dsp_bus_status(const ec_dsp_t *d, int bus, ec_bus_status_t *st)
 {

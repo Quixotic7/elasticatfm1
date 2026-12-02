@@ -347,6 +347,14 @@ void ec_as_load(void);                        /* from ec_plat_settings (defaults
 void ec_as_open(void);
 void ec_as_close(int keep);                   /* F2 / HOME keep (and save), F1 back */
 void ec_ui_tick(void);                        /* 0.6.72: where the user was (/data/ui.bin): restored, saved */
+void ec_stems_start(void);                    /* 0.6.98: export the pattern's stems (PROJECTS B8; stopped) */
+void ec_stems_tick(void);                     /* 0.6.98: the prep, the file writes, the headers */
+void ec_stems_pre(void);                      /* 0.6.98: the audio callback, before / after each render chunk */
+void ec_stems_post(void);
+void ec_stems_cancel(void);                   /* 0.6.98: a key or button stops it (the files keep what was written) */
+int ec_stems_busy(void);
+int ec_stems_capturing(void);
+const char *ec_stems_folder(void);            /* 0.6.98: the last export's folder (/data/exports/..) */
 void ec_ui_init(void);                        /* 0.6.75: at every init (a reset too) */
 void ec_ui_touched(void);                     /* 0.6.72: a key or button: the user drives (no restore after it) */
 void ec_as_tick(void);                        /* 0.6.65: the folder's copy (read when the flash has none, written) */

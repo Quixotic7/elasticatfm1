@@ -1779,3 +1779,18 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   being cut lit, NEW's next one blinking, B4 lit and B11 blinking; F1 lit once there is a mark to take back.
 - No output-latency compensation: the marks land where the preview's read position was at the tap; NUDGE is the
   manual correction. test_file: the LIVE page, a pass with three taps, F1, the end, one undo, B11 and SEL away.
+
+## 94. 0.6.98: stem export (owner, 2026-12-01)
+
+- FILE > PROJECTS, **B8 EXPORT** (stopped; else STOP FIRST): the current pattern plays once from its start (its
+  longest track's length at the tempo), then up to 4 s more for the tails (ending early after 1 s of silence), and
+  every stem is written as it plays, each to its own 24-bit stereo 44.1 kHz WAV in a folder of its own:
+  `/data/exports/<PROJECT>-<PATTERN>-<nnn>/` (the project's name, e.g. `MYSONG-A1-001`; the next free number).
+  - T1..T6: each track as it reaches the master (its filter, inserts, level, pan, mute and solo as heard; no send
+    effect; a track feeding a NEIGH track is silent, its sound is in the NEIGH track's stem).
+  - S1, S2: the send effects' returns. T1..T6 + S1 + S2 = the mix before the MASTER FX.
+  - MIX: the output through the MASTER FX and the output limiter, at full volume (the panel's VOL is not in it).
+- The header shows EXPORT n%, then EXPORT: TAILS, then SAVED <name>. Any key or button stops it (EXPORT STOPPED):
+  the files keep what was written, headers finished. The writes stream through the host while it plays (one ring of
+  ~2 s a stem); a host too slow to keep up ends it with DISK TOO SLOW.
+- Engine: ec_dsp_stems (9 stem taps); app: src/app/ec_stems.c. test_ux test_stems.

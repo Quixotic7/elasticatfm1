@@ -445,6 +445,10 @@ struct ec_dsp {
                           /* on: its gate open (left samples, -1 held); gate: the play gate, faded as the track's */
     ec_evq_t q;
     float  peak_l, peak_r;
+    /* 0.6.98 (owner): stem export: 9 stereo stems (T1..T6 as each reaches the master, S1 / S2 returns, MIX), each
+     * stem_cap frames at stem_buf + k * 2 * stem_cap, written from stem_at on */
+    float *stem_buf;
+    int    stem_cap, stem_at;
     /* scratch */
     float  bl[EC_KR], br[EC_KR], tl[EC_KR], tr2[EC_KR], ol[EC_KR], orr[EC_KR];
     float  ml[EC_KR], mr[EC_KR];

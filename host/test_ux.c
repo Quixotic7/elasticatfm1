@@ -2383,6 +2383,67 @@ static void test_overview(void)
     ec_pn_select_target(0);
 }
 
+/* 0.6.98 (owner): PROJECTS B8 exports the pattern's stems: T1..T6, S1, S2, MIX, 24-bit WAVs in a folder of their own */
+static void test_stems(void)
+{
+    static const char *const ST[9] = {"T1", "T2", "T3", "T4", "T5", "T6", "S1", "S2", "MIX"};
+    char dir[128], p[256];
+    int i, ok = 1, loud = 0;
+    if (A->seq.playing)
+        press(FM1P_B_PLAY, 40);
+    ec_pn_select_target(0);
+    ec_project_track(&A->proj, 0)->v[EC_P_MACHINE] = EC_MACH_LOOP;
+    ec_project_track(&A->proj, 0)->v[EC_P_PATTERN_STEPS] = 16;
+    ec_project_track(&A->proj, 0)->v[EC_P_MUTE] = 0;
+    ec_seq_touch(&A->seq, 0);
+    ec_pn_enter(EC_MODE_PROJECTS);
+    run(50);
+    CHECK(lbl(FM1CORE_LBL_BLACK0 + 7, "EXPORT"), "PROJECTS: B8 EXPORT (%s)", L(FM1CORE_LBL_BLACK0 + 7));
+    tapkey(1, bkey(8), 40);
+    for (i = 0; i < 1500 && !ec_stems_busy(); i++)
+        run_audio(10);
+    for (i = 0; i < 1500 && ec_stems_busy(); i++)
+        run_audio(10);
+    snprintf(dir, sizeof dir, "%s", ec_stems_folder() + 6);   /* ("/data/" off) */
+    CHECK(!ec_stems_busy() && !A->seq.playing && !strncmp(dir, "exports/", 8), "the export ran and stopped (%s)", dir);
+    for (i = 0; i < 9; i++) {
+        FILE *f;
+        unsigned char h[44];
+        long sz;
+        snprintf(p, sizeof p, "%s/%s.wav", dir, ST[i]);
+        f = fopen(ec_fs_native_data_path(p), "rb");
+        if (!f || fread(h, 1, 44, f) != 44) {
+            ok = 0;
+            if (f)
+                fclose(f);
+            continue;
+        }
+        fseek(f, 0, SEEK_END);
+        sz = ftell(f);
+        if (i == 0 || i == 8) {                    /* T1 and the mix carry the drums */
+            long k;
+            int pk = 0;
+            unsigned char s3[3];
+            for (k = 44; k + 3 <= sz; k += 3 * 97) {
+                fseek(f, k, SEEK_SET);
+                if (fread(s3, 1, 3, f) == 3) {
+                    int v = s3[0] | s3[1] << 8 | s3[2] << 16;
+                    if (v & 0x800000)
+                        v -= 0x1000000;
+                    if ((v < 0 ? -v : v) > pk)
+                        pk = v < 0 ? -v : v;
+                }
+            }
+            loud += pk > 100000;
+        }
+        fclose(f);
+        ok &= !memcmp(h, "RIFF", 4) && h[34] == 24 && h[22] == 2 && sz > 44 + 6 * 44100 &&
+              (long)(h[40] | h[41] << 8 | h[42] << 16 | (long)h[43] << 24) == sz - 44;
+    }
+    CHECK(ok && loud == 2, "nine 24-bit stereo WAVs (over a second, sizes in the headers), T1 and MIX sound (%d)", loud);
+    ec_pn_enter(EC_CAT_SRC);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -2440,6 +2501,7 @@ int main(int argc, char **argv)
     test_file_memory();
     test_qa094();
     test_overview();
+    test_stems();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

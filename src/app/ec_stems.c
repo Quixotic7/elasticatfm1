@@ -246,8 +246,9 @@ static void stream(int k)
     {
         const uint32_t pend = X.head[k] - X.tail_ix[k], p = X.tail_ix[k] % RING;
         uint32_t len = pend < RING - p ? pend : RING - p;
-        if (!len || (X.cap && len < 131072u))      /* (while capturing: runs of 128 KiB; a write's cost grows with
-                                                      the file in a browser, the fewer the better) */
+        if (!len || (X.cap && len < 131072u && len < RING - p))   /* (while capturing: runs of 128 KiB, a write's
+                     cost grows with the file in a browser; a shorter run up to the ring's end goes as it is, or a
+                     full ring holding the render would wait on it for ever) */
             return;
         if (len > FS_MAX_LEN)
             len = FS_MAX_LEN;

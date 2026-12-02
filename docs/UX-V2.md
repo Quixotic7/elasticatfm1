@@ -1811,3 +1811,7 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   holds (silence out, the song paused) until the writes catch up (ec_stems_hold). A slow host makes the export slower
   and may put gaps in what you hear while it runs; the files are always whole. DISK TOO SLOW is gone.
 - test_ux test_stems: a second export with 4 s of audio and no write answered must hold and come out whole.
+- 0.6.101: 0.6.100 could hang in EXPORT (the render held for ever): when a stem's ring was full and the run left up to
+  the ring's end was under 128 KiB, the writer waited for a longer run and the render waited for the writer. A run that
+  reaches the ring's end is now written as it is. test_stems' slow-host export is 48 steps with repeated stalls (it
+  failed on 0.6.100).

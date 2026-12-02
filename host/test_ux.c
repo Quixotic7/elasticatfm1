@@ -2451,14 +2451,23 @@ static void test_stems(void)
         fseek(f, 0, SEEK_END);
         sz1 = ftell(f);
         fclose(f);
+        ec_project_track(&A->proj, 0)->v[EC_P_PATTERN_STEPS] = 48;   /* (long enough to wrap the rings) */
+        ec_seq_touch(&A->seq, 0);
         tapkey(1, bkey(8), 40);
         for (i = 0; i < 1500 && !ec_stems_capturing(); i++)
             run_audio(10);
         for (b = 0; b < 4 * FM1P_FS / FM1P_BLOCK; b++)
             C->audio(out, FM1P_BLOCK);
         held = ec_stems_hold(1024);
-        for (i = 0; i < 1500 && ec_stems_busy(); i++)
-            run_audio(10);
+        for (i = 0; i < 1500 && ec_stems_busy(); i++) {   /* stalls again and again: the ring full at many offsets */
+            int s;
+            run(3);
+            for (s = 0; s < 3; s++) {
+                for (b = 0; b < FM1P_FS / 4 / FM1P_BLOCK; b++)
+                    C->audio(out, FM1P_BLOCK);
+                run(1);
+            }
+        }
         snprintf(p, sizeof p, "%s/MIX.wav", ec_stems_folder() + 6);
         f = fopen(ec_fs_native_data_path(p), "rb");
         sz2 = 0;
@@ -2467,7 +2476,9 @@ static void test_stems(void)
             sz2 = ftell(f);
             fclose(f);
         }
-        CHECK(held && !ec_stems_busy() && strcmp(p + 8, dir + 8) && sz2 >= sz1 * 9 / 10,
+        ec_project_track(&A->proj, 0)->v[EC_P_PATTERN_STEPS] = 16;
+        ec_seq_touch(&A->seq, 0);
+        CHECK(held && !ec_stems_busy() && strcmp(p + 8, dir + 8) && sz2 >= sz1 * 2,
               "slow host: the render held (%d), the export finished whole (%ld vs %ld bytes, %s)", held, sz2, sz1, p);
     }
     ec_pn_enter(EC_CAT_SRC);

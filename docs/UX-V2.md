@@ -1801,3 +1801,13 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   write to the cart's `/data` itself (it makes it on demand). The export now makes `/data/exports` first and `/data`
   only after an ENOENT, as the recorder does. The native file host (ec_run, the tests) refuses writes to `/data` itself
   too, so the tests see the same rule.
+
+## 96. 0.6.100: stem export on a slow host (owner, 2026-12-01)
+
+- In Brave (no folder picker: the site's own storage) 0.6.99's export ended with DISK TOO SLOW at ~4 s: that storage
+  copies the whole file at each write, so a 32 KiB write costs more the longer the stem (measured: 32 KiB writes
+  ~5 MB/s, 1 MiB writes ~170 MB/s; nine 24-bit stems need ~2.4 MB/s).
+- Now: writes go in runs of 128 KiB, and when a stem's ring (~2 s) has no room for the next chunk the whole render
+  holds (silence out, the song paused) until the writes catch up (ec_stems_hold). A slow host makes the export slower
+  and may put gaps in what you hear while it runs; the files are always whole. DISK TOO SLOW is gone.
+- test_ux test_stems: a second export with 4 s of audio and no write answered must hold and come out whole.

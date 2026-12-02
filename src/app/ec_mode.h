@@ -354,6 +354,7 @@ void ec_stems_post(void);
 void ec_stems_cancel(void);                   /* 0.6.98: a key or button stops it (the files keep what was written) */
 int ec_stems_busy(void);
 int ec_stems_capturing(void);
+int ec_stems_hold(uint32_t n);                    /* 0.6.99: the render waits for the export's writes */
 const char *ec_stems_folder(void);            /* 0.6.98: the last export's folder (/data/exports/..) */
 void ec_ui_init(void);                        /* 0.6.75: at every init (a reset too) */
 void ec_ui_touched(void);                     /* 0.6.72: a key or button: the user drives (no restore after it) */

@@ -1616,6 +1616,11 @@ void ec_app_audio(int16_t *out, uint32_t frames)
         }
         for (i = 0; in && i < 2 * n; i++)
             g_inbuf[i] = i < 2 * in_n ? (float)in[i] / 32768.0f : 0.0f;
+        if (ec_stems_hold(n)) {                    /* 0.6.99: the export waits for its writes: silence */
+            memset(out + 2 * done, 0, (size_t)n * 4u);
+            done += n;
+            continue;
+        }
         ec_dsp_input(A->dsp, in ? g_inbuf : NULL, (int)n);
         ec_rec_pre(n);
         ec_stems_pre();                            /* 0.6.98: stem export */

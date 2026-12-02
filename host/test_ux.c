@@ -2441,6 +2441,35 @@ static void test_stems(void)
               (long)(h[40] | h[41] << 8 | h[42] << 16 | (long)h[43] << 24) == sz - 44;
     }
     CHECK(ok && loud == 2, "nine 24-bit stereo WAVs (over a second, sizes in the headers), T1 and MIX sound (%d)", loud);
+    {   /* 0.6.99: a slow host (4 s of audio, no tick: no write answered): the render holds, the stems come out whole */
+        int16_t out[FM1P_BLOCK * 2];
+        int b, held;
+        long sz1, sz2;
+        FILE *f;
+        snprintf(p, sizeof p, "%s/MIX.wav", dir);
+        f = fopen(ec_fs_native_data_path(p), "rb");
+        fseek(f, 0, SEEK_END);
+        sz1 = ftell(f);
+        fclose(f);
+        tapkey(1, bkey(8), 40);
+        for (i = 0; i < 1500 && !ec_stems_capturing(); i++)
+            run_audio(10);
+        for (b = 0; b < 4 * FM1P_FS / FM1P_BLOCK; b++)
+            C->audio(out, FM1P_BLOCK);
+        held = ec_stems_hold(1024);
+        for (i = 0; i < 1500 && ec_stems_busy(); i++)
+            run_audio(10);
+        snprintf(p, sizeof p, "%s/MIX.wav", ec_stems_folder() + 6);
+        f = fopen(ec_fs_native_data_path(p), "rb");
+        sz2 = 0;
+        if (f) {
+            fseek(f, 0, SEEK_END);
+            sz2 = ftell(f);
+            fclose(f);
+        }
+        CHECK(held && !ec_stems_busy() && strcmp(p + 8, dir + 8) && sz2 >= sz1 * 9 / 10,
+              "slow host: the render held (%d), the export finished whole (%ld vs %ld bytes, %s)", held, sz2, sz1, p);
+    }
     ec_pn_enter(EC_CAT_SRC);
 }
 

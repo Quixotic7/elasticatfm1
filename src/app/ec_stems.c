@@ -121,6 +121,20 @@ void ec_stems_start(void)
 /* the audio callback, around each render chunk: before (on), after (the n frames rendered) */
 int ec_stems_capturing(void) { return X.cap || X.start; }
 
+/* 0.6.99: a ring without room for the next chunk holds the whole render (silence out, the song paused) until the
+   writes catch up: a slow host (the browser's site storage copies a file at each write) makes the export slower,
+   never shorter */
+int ec_stems_hold(uint32_t n)
+{
+    int k;
+    if (!X.cap)
+        return 0;
+    for (k = 0; k < NS; k++)
+        if (RING - (X.head[k] - X.tail_ix[k]) < n * 6u)
+            return 1;
+    return 0;
+}
+
 void ec_stems_pre(void)
 {
     if (X.start) {                                 /* the pattern from its start, the capture with it */
@@ -154,7 +168,7 @@ void ec_stems_post(void)
     for (k = 0; k < NS; k++) {
         const float *s = g_stems + (size_t)k * 2 * CHUNK;
         const uint32_t used = X.head[k] - X.tail_ix[k];
-        if (RING - used < n * 6u) {                /* the writes fall behind: stop here */
+        if (RING - used < n * 6u) {                /* (ec_stems_hold keeps room: not reached) */
             X.failed = 1;
             snprintf(X.done_msg, sizeof X.done_msg, "DISK TOO SLOW");
             capture_end();
@@ -232,7 +246,8 @@ static void stream(int k)
     {
         const uint32_t pend = X.head[k] - X.tail_ix[k], p = X.tail_ix[k] % RING;
         uint32_t len = pend < RING - p ? pend : RING - p;
-        if (!len || (X.cap && len < 32768u))       /* (while capturing: runs of 32 KiB) */
+        if (!len || (X.cap && len < 131072u))      /* (while capturing: runs of 128 KiB; a write's cost grows with
+                                                      the file in a browser, the fewer the better) */
             return;
         if (len > FS_MAX_LEN)
             len = FS_MAX_LEN;

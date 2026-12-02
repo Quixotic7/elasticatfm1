@@ -34,6 +34,7 @@ static struct {
     int start;                                     /* the audio callback starts the transport and the capture */
     int tail;                                      /* the pattern's pass is over: the tails */
     int failed;
+    int mkdata;                                    /* /data made once (a host that had not made it) */
     int k;                                         /* the file the prep / the final headers are at */
     int num;
     uint64_t play_frames, tail_frames, frames, silent_frames;
@@ -113,7 +114,7 @@ void ec_stems_start(void)
              A->proj.current % EC_BANK_PATS + 1);
     X.num = 1;
     set_paths();
-    X.st = X_MKDATA;
+    X.st = X_MKEXP;
     ec_app_message("EXPORT: PREPARING");
 }
 
@@ -293,14 +294,17 @@ void ec_stems_tick(void)
         if (res == FS_EBUSY)
             return;
         switch (X.st) {
-        case X_MKDATA:
-        case X_MKEXP:
+        case X_MKEXP:                              /* (/data itself is the host's: never written, as ec_rec) */
             if (res == FS_ENOFOLDER || res == FS_EACCES) {
                 X.st = X_IDLE;
                 ec_app_alert(res == FS_ENOFOLDER ? "NO FOLDER" : "NO ACCESS");
                 return;
             }
-            X.st++;                                /* (made, or there already) */
+            X.st = res == FS_ENOENT && !X.mkdata ? X_MKDATA : X_PROBE;
+            break;
+        case X_MKDATA:
+            X.mkdata = 1;
+            X.st = X_MKEXP;
             break;
         case X_PROBE:
             if (res >= 0 && X.num < 999) {         /* taken: the next number */

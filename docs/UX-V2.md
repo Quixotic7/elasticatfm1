@@ -1794,3 +1794,10 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   the files keep what was written, headers finished. The writes stream through the host while it plays (one ring of
   ~2 s a stem); a host too slow to keep up ends it with DISK TOO SLOW.
 - Engine: ec_dsp_stems (9 stem taps); app: src/app/ec_stems.c. test_ux test_stems.
+
+## 95. 0.6.99: stem export in the browser (owner, 2026-12-01)
+
+- 0.6.98's export ended at once with NO ACCESS in the browser host: it made `/data` first, and the host refuses any
+  write to the cart's `/data` itself (it makes it on demand). The export now makes `/data/exports` first and `/data`
+  only after an ENOENT, as the recorder does. The native file host (ec_run, the tests) refuses writes to `/data` itself
+  too, so the tests see the same rule.

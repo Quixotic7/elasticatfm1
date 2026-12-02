@@ -125,6 +125,12 @@ int32_t rfm1_fs_request(int32_t op, const char *path, int32_t path_len, int64_t 
         return rc;
     if ((op == FS_WRITE || op == FS_DELETE || op == FS_MKDIR) && area != 2)
         return FS_EACCES;
+    if (op == FS_WRITE || op == FS_DELETE || op == FS_MKDIR) { /* /data itself: refused, as the browser host does */
+        char root[PATH_MAX];
+        snprintf(root, sizeof root, "%s/data/%s", g_root, g_id);
+        if (!strcmp(g_q[slot].path, root))
+            return FS_EACCES;
+    }
     if (++g_next <= 0)
         g_next = 1;
     g_q[slot].id = g_next;

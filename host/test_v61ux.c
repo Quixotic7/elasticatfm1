@@ -196,8 +196,8 @@ static void test_appset_v1(void)
     uint8_t *rec = ec_plat_settings(&size);
     const ec_appset_t keep = A->pn.as;
     int r, popup_row = 0;
-    CHECK(rec && size >= sizeof(ec_appset_t) && sizeof V1 == EC_AS_V1_SIZE && sizeof(ec_appset_t) == 32,
-          "0.6.104: the record is 0.6.0's + the MIDI page (%u bytes)", (unsigned)sizeof(ec_appset_t));
+    CHECK(rec && size >= sizeof(ec_appset_t) && sizeof V1 == EC_AS_V1_SIZE && sizeof(ec_appset_t) == 64,
+          "0.6.106: the record is 0.6.0's + the MIDI page + MIDI LEARN (%u bytes)", (unsigned)sizeof(ec_appset_t));
     if (!rec)
         return;
     memcpy(rec, V1, sizeof V1);
@@ -217,6 +217,17 @@ static void test_appset_v1(void)
           A->pn.as.notes_in, A->pn.as.clock_in, A->pn.as.ctrl_ch, A->pn.as.bend);
     CHECK(!popup_row && !strcmp(ec_as_row_label(1), "KNOB SPEED") && !strcmp(ec_as_row_label(EC_AS_MIDI0 - 1), "MODE LOCK"),
           "no MODE POP-UP row, MODE LOCK last on SETTINGS (%d rows)", EC_AS_NROW);
+    {   /* 0.6.106: a version-2 record (0.6.104 / 0.6.105: 32 bytes): its values, no learned CCs */
+        ec_appset_t v2 = A->pn.as;
+        v2.version = 2;
+        v2.size = EC_AS_V2_SIZE;
+        v2.ctrl_ch = 9;
+        memset(rec, 0xFF, sizeof(ec_appset_t));
+        memcpy(rec, &v2, EC_AS_V2_SIZE);
+        ec_as_load();
+        CHECK(A->pn.as.version == EC_AS_VERSION && A->pn.as.ctrl_ch == 9 && A->pn.as.theme == 2 && !ec_as_learned(),
+              "a version-2 record loads: CTRL CH %d, no learned CCs (%d)", A->pn.as.ctrl_ch, ec_as_learned());
+    }
     A->pn.as = keep;
     ec_as_store();
     ec_gfx_set_theme(A->pn.as.theme);

@@ -1894,3 +1894,23 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
 - test_ux test_midi_in: SEL TRK and its scale snap, CH 1-6 to a SLICE and a LOOP track, 16 CHR, CC 123, CTRL CH,
   VOL / PAN / AT / bend, CC 115, Start / Stop, MMC, CC 116, mute / solo, CC 70's pick-up and the feedback out, step
   entry in KEYBOARD.
+
+## 101. 0.6.106: the CC map and MIDI LEARN (owner, 2026-12-03)
+
+- Step 3's second half (I9, Q7). A CC on the channels that reach a track (as the notes: CTRL CH = the selected track,
+  SEL TRK any channel, CH 1-6 the tracks' MIDI IN) moves a param over its whole range (options by index; INS 2's
+  P1..P8 over their mapped param's range), playing or stopped, as live REC's AUTOMATION on the selected track. The
+  chart: SOURCE 16 PITCH, 17 LOOP START, 18 LOOP END, 19 XFADE, 20 SLICE; WARP 21 WARP RATE, 22-28 the WARP page's
+  other controls for the track's warp mode in page order (GRAIN: DENSITY, SIZE, JITTER, SPEED, ..); FILTER 74 CUTOFF,
+  76 RES, 77 DRIVE, 78 MORPH, 79 MIX, 80 BALANCE; AMP ENV 81-85 (A H D S R); MOD ENV 86-89 (A D S R), 90 DEPTH; LFO
+  102 / 103 LFO 1 SPEED / DEPTH, 104 / 105 LFO 2; FX 12 / 13 SEND 1 / 2, 106-109 INSERT 1's first four controls (the
+  layout's FX order, ec_ins2_param), 110 its MIX, 111-114 INSERT 2's P1-P4, 118 its MIX (nothing when the slot is
+  NONE). Never mapped: CC 1 / 11 (MW / EXPR), 120-127, and CTRL CH's own (50-61, 70-73, 115-117) on CTRL CH.
+- MIDI LEARN (the FM-1's knobs have no press, so "hold a knob" became): APP SETTINGS > MIDI > MIDI LEARN ON (not
+  saved: off at power-on); turn a knob on a track param (K1-K4 of the page), then move a controller within 3 s: that
+  CC moves that param ("CC 30 > CUT"), before the chart, on the tracks its channel reaches. A CC or a param learned
+  again takes its entry over; 16 at most (LEARN FULL). LEARNED shows how many; RESET MIDI forgets them.
+- The APP SETTINGS record is version 3, 64 bytes (the learned CCs after version 2's 32); a version-2 or version-1
+  record loads with its values and none learned.
+- test_ux: CC 74 sets T1's CUTOFF 0 .. 127, GRAIN's CC 22 / 23, DELAY's CC 106 / 110, LEARN (K1 turned, CC 30) and
+  RESET MIDI; test_v61ux: a version-2 record.

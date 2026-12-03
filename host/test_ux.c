@@ -22,6 +22,7 @@
 #include "ec_screens.h"
 #include "ec_projfile.h"
 #include "ec_midi.h"
+#include "ec_fx.h"
 
 uint32_t fm1core_labels_epoch(void);
 const char *fm1core_label(int32_t which);
@@ -2488,9 +2489,12 @@ static void test_midi_in(void)
     ec_ptrack_t *t1 = ec_project_track(&A->proj, 0), *t2 = ec_project_track(&A->proj, 1),
                 *t3 = ec_project_track(&A->proj, 2);
     const ec_appset_t keep = A->pn.as;
+    static float keep_v[3][EC_NP];
     float x = 0;
     uint32_t pkt;
     int i, outs = 0;
+    for (i = 0; i < 3; i++)                                   /* (the tracks as they were, after) */
+        memcpy(keep_v[i], ec_project_track(&A->proj, i)->v, sizeof keep_v[i]);
     if (A->seq.playing)
         press(FM1P_B_PLAY, 40);
     to(EC_CAT_FILT);
@@ -2611,10 +2615,44 @@ static void test_midi_in(void)
               (!ec_as->advance || A->pn.target == 2),
           "step entry: E4 on step 1 (NOTE %g), the target moves on (%d)", (double)x, A->pn.target);
     ec_lp_target_to(0);
+    /* 0.6.106 I9: the chart; WARP and INSERT by the track's modes */
+    to(EC_CAT_FILT);
+    ec_pn_select_target(0);
+    midi(0xB3, 74, 0);
+    x = t1->v[EC_P_FILTER_CUTOFF];
+    midi(0xB3, 74, 127);
+    CHECK(x == 0 && t1->v[EC_P_FILTER_CUTOFF] == 127, "CC 74 on any channel (SEL TRK): T1's CUTOFF 0 .. 127 (%g)",
+          (double)t1->v[EC_P_FILTER_CUTOFF]);
+    t1->v[EC_P_MODE] = 4;                                     /* GRAIN */
+    t1->v[EC_P_FX_MACHINE] = EC_FX_DELAY;
+    CHECK(ec_midi_chart(0, 22) == EC_P_GRAIN_DENSITY && ec_midi_chart(0, 23) == EC_P_GRAIN_SIZE &&
+              ec_midi_chart(0, 21) == EC_P_WARP_RATE && ec_midi_chart(0, 106) == ec_ins2_param(EC_FX_DELAY, 0) &&
+              ec_midi_chart(0, 110) == ec_fx_mix_id(EC_FX_DELAY) && ec_midi_chart(0, 111) < 0,
+          "GRAIN: CC 22 DENSITY, 23 SIZE; DELAY on INSERT 1: 106 its first control, 110 MIX; no INSERT 2 (%d %d %d)",
+          ec_midi_chart(0, 22), ec_midi_chart(0, 23), ec_midi_chart(0, 106));
+    t1->v[EC_P_MODE] = 1;
+    t1->v[EC_P_FX_MACHINE] = EC_FX_NONE;
+    /* MIDI LEARN: turn a knob, then a CC */
+    A->pn.learn_on = 1;
+    {
+        const int id = ec_pn_knob_param(0);
+        turn(FM1P_E_K1, 1);
+        run(5);
+        midi(0xB0, 30, 64);
+        CHECK(id >= 0 && ec_as_learned() == 1 && ec_as_learned_id(30) == id, "LEARN: K1 turned, CC 30: CC 30 > %s (%d)",
+              id >= 0 ? EC_PARAMS[id].label : "?", ec_as_learned());
+        midi(0xB0, 30, 127);
+        CHECK(id >= 0 && t1->v[id] == EC_PARAMS[id].max, "CC 30 127: %s at its top (%g)", id >= 0 ? EC_PARAMS[id].label : "?",
+              id >= 0 ? (double)t1->v[id] : 0.0);
+    }
+    A->pn.learn_on = 0;
+    ec_as_midi_reset();
+    CHECK(!ec_as_learned() && ec_as_learned_id(30) < 0, "RESET MIDI: no learned CCs");
     A->pn.as = keep;
-    t2->v[EC_P_MACHINE] = t3->v[EC_P_MACHINE] = EC_MACH_LOOP;
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < 3; i++) {
+        memcpy(ec_project_track(&A->proj, i)->v, keep_v[i], sizeof keep_v[i]);
         ec_seq_touch(&A->seq, i);
+    }
 }
 
 static void test_lanes(void)

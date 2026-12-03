@@ -31,6 +31,8 @@ static void midi_defaults(ec_appset_t *s)
     s->ctrl_ch = 16;
     s->bend = 2;
     memset(s->rsv, 0, sizeof s->rsv);
+    memset(s->learn_cc, 0, sizeof s->learn_cc);   /* (RESET MIDI: back to the chart) */
+    memset(s->learn_id, 0, sizeof s->learn_id);
 }
 
 static void defaults(ec_appset_t *s)
@@ -104,7 +106,8 @@ void ec_as_tick(void)
         if (r == FS_ENOFOLDER) {
             g_wait = 1;
             g_changed = ec_fs_changed();
-        } else if ((r == (int32_t)sizeof g_buf || r == EC_AS_V1_SIZE) && fix(&g_buf) && !P->as_open) {
+        } else if ((r == (int32_t)sizeof g_buf || r == EC_AS_V1_SIZE || r == EC_AS_V2_SIZE) && fix(&g_buf) &&
+                   !P->as_open) {
             P->as = g_buf;                         /* the folder's: into this version's flash too */
             ec_gfx_set_theme(P->as.theme);
             ec_as_store();
@@ -128,6 +131,12 @@ static int fix(ec_appset_t *ps)
         s.version = EC_AS_VERSION;
         s.size = (uint16_t)sizeof s;
     }
+    if (s.version == 2 && s.size == EC_AS_V2_SIZE) {   /* 0.6.106: 0.6.104 / 0.6.105's: no learned CCs */
+        memset(s.learn_cc, 0, sizeof s.learn_cc);
+        memset(s.learn_id, 0, sizeof s.learn_id);
+        s.version = EC_AS_VERSION;
+        s.size = (uint16_t)sizeof s;
+    }
     if (s.version != EC_AS_VERSION || s.size != sizeof s)
         return 0;
     s.theme = (uint8_t)clampi(s.theme, 0, ec_gfx_themes() - 1);
@@ -147,6 +156,14 @@ static int fix(ec_appset_t *ps)
     s.thru = s.thru != 0;
     s.ctrl_ch = (uint8_t)clampi(s.ctrl_ch, 1, 16);
     s.bend = s.bend == 24 ? 24 : (uint8_t)clampi(s.bend, 1, 12);
+    {
+        int i;
+        for (i = 0; i < EC_AS_LEARN; i++)
+            if (s.learn_cc[i] > 119 || s.learn_id[i] >= EC_NP) {
+                s.learn_cc[i] = 0;
+                s.learn_id[i] = 0;
+            }
+    }
     *ps = s;
     return 1;
 }
@@ -192,6 +209,47 @@ void ec_as_close(int keep)
 
 int ec_as_page(void) { return P->as_row >= EC_AS_MIDI0; }
 
+/* 0.6.106: MIDI LEARN's CCs */
+int ec_as_learned(void)
+{
+    int i, n = 0;
+    for (i = 0; i < EC_AS_LEARN; i++)
+        n += P->as.learn_id[i] != 0;
+    return n;
+}
+
+int ec_as_learned_id(int cc)
+{
+    int i;
+    for (i = 0; i < EC_AS_LEARN; i++)
+        if (P->as.learn_id[i] && P->as.learn_cc[i] == cc)
+            return P->as.learn_id[i];
+    return -1;
+}
+
+/* CC cc moves param id from now on (a CC or a param learned before: that entry is taken over); 0 = full */
+int ec_as_learn(int cc, int id)
+{
+    int i, at = -1;
+    for (i = 0; i < EC_AS_LEARN; i++)
+        if (P->as.learn_id[i] && (P->as.learn_cc[i] == cc || P->as.learn_id[i] == id)) {
+            P->as.learn_id[i] = 0;
+            if (at < 0)
+                at = i;
+        }
+    for (i = 0; at < 0 && i < EC_AS_LEARN; i++)
+        if (!P->as.learn_id[i])
+            at = i;
+    if (at < 0 || id <= 0 || id >= EC_NP)
+        return 0;
+    P->as.learn_cc[at] = (uint8_t)cc;
+    P->as.learn_id[at] = (uint8_t)id;
+    if (P->as_open)
+        P->as_undo.learn_cc[at] = (uint8_t)cc, P->as_undo.learn_id[at] = (uint8_t)id;
+    ec_as_store();
+    return 1;
+}
+
 /* 0.6.104: RESET MIDI: the MIDI page back to its defaults (kept at once: F1 doesn't bring them back) and the open
  * project's track rows */
 void ec_as_midi_reset(void)
@@ -222,7 +280,8 @@ const char *ec_as_row_label(int row)
 {
     static const char *const L[EC_AS_NROW] = {"THEME", "KNOB SPEED", "AUTO-PREVIEW", "AFTERTOUCH", "METRO SOUND",
                                               "INTRO", "MODE LOCK", "NOTES IN", "CLOCK IN", "CLOCK OUT",
-                                              "PROG CHG", "THRU", "MIDI CC", "CTRL CH", "BEND RANGE", "RESET MIDI"};
+                                              "PROG CHG", "THRU", "MIDI CC", "CTRL CH", "BEND RANGE", "MIDI LEARN", "LEARNED",
+                                              "RESET MIDI"};
     return row >= 0 && row < EC_AS_NROW ? L[row] : "";
 }
 
@@ -249,6 +308,8 @@ void ec_as_row_value(int row, char *out, int cap)
     case EC_AS_THRU: snprintf(out, (size_t)cap, "%s", s->thru ? "ON" : "OFF"); break;
     case EC_AS_CTRL: snprintf(out, (size_t)cap, "%d", s->ctrl_ch); break;
     case EC_AS_BEND: snprintf(out, (size_t)cap, "%d", s->bend); break;
+    case EC_AS_LEARN_ON: snprintf(out, (size_t)cap, "%s", P->learn_on ? "ON" : "OFF"); break;
+    case EC_AS_LEARNED: snprintf(out, (size_t)cap, "%d", ec_as_learned()); break;
     case EC_AS_RESET: snprintf(out, (size_t)cap, "%s", P->as_reset ? "F2=YES" : ""); break;
     default: out[0] = 0; break;
     }
@@ -281,6 +342,7 @@ static void edit(int row, int d)
         b = clampi(b + (d > 0 ? 1 : -1), 1, 13);
         s->bend = (uint8_t)(b == 13 ? 24 : b);
     } break;
+    case EC_AS_LEARN_ON: P->learn_on = d > 0; break;   /* 0.6.106 */
     case EC_AS_RESET: P->as_reset = 1; break;      /* K1 asks; F2 yes, F1 no */
     default: break;
     }

@@ -1391,6 +1391,8 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
 | MIDI CC | OFF / 1 / 11 / 1+11 (the MW and EXPR inputs; default 1+11) |
 | CTRL CH | 1-16 (default 16): transport, K1-K4 and mute / solo by MIDI |
 | BEND RANGE | 1-12, 24 semitones (default 2) |
+| MIDI LEARN | OFF / ON (0.6.106, off at power-on): turn a knob, then move a controller within 3 s to give it that CC |
+| LEARNED | how many CCs are learned (16 at most) |
 | RESET MIDI | K1 asks; **F2 = yes** (the MIDI page and the open project's track MIDI rows back to their defaults; the list stays open), F1 = no |
 
 - SEL the row, K1 its value.
@@ -1413,6 +1415,22 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
   Start / Continue / Stop and MMC Play / Stop / Record work the transport.
 - After a controller has sent CC 70-73, K1-K4's values are sent back on CTRL CH whenever the page, mode or track
   changes.
+
+### The CC chart (0.6.106)
+
+On a track's channel (CTRL CH: the selected track), each CC moves its param over the whole range. A learned CC
+(MIDI LEARN) comes first.
+
+| Group | CCs |
+|---|---|
+| SOURCE | 16 PITCH, 17 LOOP START, 18 LOOP END, 19 XFADE, 20 SLICE |
+| WARP | 21 WARP RATE; 22-28 the warp mode's own controls in page order (GRAIN: DENSITY, SIZE, JITTER, SPEED, ..) |
+| FILTER | 74 CUTOFF, 76 RES, 77 DRIVE, 78 MORPH, 79 MIX, 80 BALANCE |
+| AMP ENV | 81 ATTACK, 82 HOLD, 83 DECAY, 84 SUSTAIN, 85 RELEASE |
+| MOD ENV | 86 ATTACK, 87 DECAY, 88 SUSTAIN, 89 RELEASE, 90 DEPTH |
+| LFO | 102 LFO 1 SPEED, 103 LFO 1 DEPTH, 104 LFO 2 SPEED, 105 LFO 2 DEPTH |
+| FX | 12 SEND 1, 13 SEND 2; 106-109 INSERT 1's first four controls, 110 its MIX; 111-114 INSERT 2's, 118 its MIX |
+| Also | 7 VOLUME, 10 PAN; 1 / 11 MW / EXPR (MIDI CC row) |
 
 ### LOOP SETUP's MIDI rows (0.6.104)
 

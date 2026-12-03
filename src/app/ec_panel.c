@@ -1523,6 +1523,8 @@ void ec_pn_tick(const void *vin)
             UX->shift_used = 1;
         if (P->bk_held)
             P->bk_used |= P->bk_held;              /* a knob during a black key's hold: no tap */
+        if (P->learn_on && r >= EC_E_K1 && r <= EC_E_K1 + 3)
+            ec_midi_knob_turned(r - EC_E_K1);      /* 0.6.106: MIDI LEARN's knob */
         knob(r, d);
         A->redraw = 1;
     }
@@ -1657,6 +1659,15 @@ static int knob_item(int k, ec_item_t *out)
         return 0;
     ec_mk_item(&pg.it[cell], out);
     return 1;
+}
+
+/* 0.6.106: K(k+1)'s track param (MIDI LEARN), -1 none (a bus, not a param) */
+int ec_pn_knob_param(int k)
+{
+    ec_item_t it;
+    if (A->bus || !knob_item(k, &it) || it.kind != EC_IT_PARAM)
+        return -1;
+    return it.id;
 }
 
 float ec_pn_knob_frac(int k)

@@ -16,10 +16,13 @@
  * solo (>= 64 on); Start / Continue / Stop and MMC Play / Stop / Record work the transport; CC 120 / 123 let every
  * note on the channel go. */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "ec_app.h"
 #include "ec_midi.h"
+#include "ec_fx.h"
+#include "ec_pages.h"
 
 #define A (&ec_app)
 #define P (&ec_app.pn)
@@ -242,15 +245,17 @@ static void all_off(int ch)
             release(i);
 }
 
-/* a track param from a CC over its whole range (CC 7, CC 10) */
+/* a track param from a CC over its whole range (CC 7, CC 10, the chart, MIDI LEARN; INS 2's P1..P8 over their mapped
+ * param's) */
 static void cc_param(int t, int id, int val)
 {
-    const ec_param_def_t *d = &EC_PARAMS[id];
     float *v = tv(t);
+    const int did = ec_param_def_id(v, id);
+    const ec_param_def_t *d = &EC_PARAMS[did >= 0 ? did : id];
     float x = d->min + (d->max - d->min) * (float)val / 127.0f;
     if (d->step >= 1)
         x = floorf(x + 0.5f);
-    x = ec_param_clamp(id, x);
+    x = ec_param_clamp(did >= 0 ? did : id, x);
     if (v[id] == x)
         return;
     v[id] = x;
@@ -276,6 +281,94 @@ static void bend(unsigned m, int sel, int val)
             if (sel)
                 g_bend_sel = t;
         }
+}
+
+/* 0.6.106, I9: the CC chart. WARP 22-28: the WARP page's controls for the track's warp mode, in page order (WARP
+ * RATE is 21); INSERT 1 106-109 its first four controls (the layout's FX order), 110 its MIX; INSERT 2 111-114, 118 */
+static int warp_param(int t, int k)
+{
+    const float *v = tv(t);
+    const int np = ec_cat_pages(EC_CAT_SRC, v);
+    ec_page_t pg;
+    int p, i, j = 0;
+    for (p = 0; p < np; p++) {
+        ec_page_items_bus(EC_CAT_SRC, p, v, 0, 0, &pg);
+        if (!pg.title || strcmp(pg.title, "WARP"))
+            continue;
+        for (i = 0; i < pg.n; i++)
+            if (pg.it[i].kind == EC_IT_PARAM && pg.it[i].id != EC_P_WARP_RATE && j++ == k)
+                return pg.it[i].id;
+        return -1;
+    }
+    return -1;
+}
+
+int ec_midi_chart(int t, int cc)
+{
+    static const struct { uint8_t cc, id; } F[] = {
+        {16, EC_P_PITCH}, {17, EC_P_LOOP_START}, {18, EC_P_LOOP_END}, {19, EC_P_XFADE}, {20, EC_P_SLICE_INDEX},
+        {21, EC_P_WARP_RATE}, {74, EC_P_FILTER_CUTOFF}, {76, EC_P_FILTER_RES}, {77, EC_P_FILTER_DRIVE},
+        {78, EC_P_FILTER_MORPH}, {79, EC_P_FILTER_MIX}, {80, EC_P_FILTER_BALANCE}, {81, EC_P_ENV_ATTACK},
+        {82, EC_P_ENV_HOLD}, {83, EC_P_ENV_DECAY}, {84, EC_P_ENV_SUSTAIN}, {85, EC_P_ENV_RELEASE},
+        {86, EC_P_MENV_ATTACK}, {87, EC_P_MENV_DECAY}, {88, EC_P_MENV_SUSTAIN}, {89, EC_P_MENV_RELEASE},
+        {90, EC_P_MENV_DEPTH}, {102, EC_P_LFO1_SPEED}, {103, EC_P_LFO1_DEPTH}, {104, EC_P_LFO2_SPEED},
+        {105, EC_P_LFO2_DEPTH}, {12, EC_P_SEND1}, {13, EC_P_SEND2}};
+    const float *v = tv(t);
+    int i;
+    for (i = 0; i < (int)(sizeof F / sizeof F[0]); i++)
+        if (F[i].cc == cc)
+            return F[i].id;
+    if (cc >= 22 && cc <= 28)
+        return warp_param(t, cc - 22);
+    if (cc >= 106 && cc <= 110) {
+        const int m = iv(v, EC_P_FX_MACHINE);
+        if (m <= EC_FX_NONE)
+            return -1;
+        return cc == 110 ? ec_fx_mix_id(m) : ec_ins2_param(m, cc - 106);
+    }
+    if ((cc >= 111 && cc <= 114) || cc == 118) {
+        const int m = iv(v, EC_P_INS2_MACHINE);
+        if (m <= EC_FX_NONE)
+            return -1;
+        if (cc == 118)
+            return EC_P_INS2_MIX;
+        return cc - 111 < ec_ins2_count(m) ? EC_P_INS2_P1 + cc - 111 : -1;
+    }
+    return -1;
+}
+
+/* MIDI LEARN (APP SETTINGS > MIDI): a knob turned on a param, then within 3 s a CC: that CC moves that param */
+static int g_learn_id = -1;
+static uint32_t g_learn_ms;
+void ec_midi_knob_turned(int k)
+{
+    const int id = ec_pn_knob_param(k);
+    if (!P->learn_on || id < 0)
+        return;
+    g_learn_id = id;
+    g_learn_ms = A->ms;
+}
+
+static int reserved(int ch, int cc)                /* CTRL CH's own, the channel messages, MW / EXPR */
+{
+    if (cc >= 120 || cc == 1 || cc == 11)
+        return 1;
+    return ch == ec_as->ctrl_ch - 1 && ((cc >= 50 && cc <= 61) || (cc >= 70 && cc <= 73) || (cc >= 115 && cc <= 117));
+}
+
+static int learn_take(int ch, int cc)
+{
+    char b[32];
+    if (!P->learn_on || g_learn_id < 0 || (int32_t)(A->ms - g_learn_ms) > 3000 || reserved(ch, cc))
+        return 0;
+    if (ec_as_learn(cc, g_learn_id))
+        snprintf(b, sizeof b, "CC %d > %s", cc, EC_PARAMS[g_learn_id].label);
+    else
+        snprintf(b, sizeof b, "LEARN FULL");
+    ec_app_message(b);
+    g_learn_id = -1;
+    A->redraw = 1;
+    return 1;
 }
 
 static int rec_allowed(void) { return ec_app_mode() != EC_CAT_FILE && ec_app_mode() != EC_MODE_PROJECTS; }
@@ -388,13 +481,22 @@ static void packet(uint32_t pkt)
     case 0xB0:
         if (ch == ec_as->ctrl_ch - 1)
             ctrl_cc(d1, d2);
-        if (d1 == 7 || d1 == 10) {                 /* I6: VOL, PAN */
+        if (d1 == 120 || d1 == 123) {
+            all_off(ch);
+            break;
+        }
+        if (learn_take(ch, d1))
+            break;
+        if (!reserved(ch, d1)) {                   /* I6 CC 7 VOL, CC 10 PAN; I9 the chart; MIDI LEARN's first */
+            const int lid = ec_as_learned_id(d1);
             m = targets(ch, &sel);
             for (t = 0; t < EC_NTRACK; t++)
-                if (m >> t & 1u)
-                    cc_param(t, d1 == 7 ? EC_P_AMP : EC_P_PAN, d2);
-        } else if (d1 == 120 || d1 == 123)
-            all_off(ch);
+                if (m >> t & 1u) {
+                    const int id = lid > 0 ? lid : d1 == 7 ? EC_P_AMP : d1 == 10 ? EC_P_PAN : ec_midi_chart(t, d1);
+                    if (id >= 0)
+                        cc_param(t, id, d2);
+                }
+        }
         break;
     case 0xD0:                                     /* channel pressure: the matrix's AT */
         m = targets(ch, &sel);

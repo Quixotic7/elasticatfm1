@@ -56,13 +56,15 @@ enum { EC_UX_TARGET,   /* KEYBOARD: the target step (0 = live) */
 
 /* APP SETTINGS (docs/UX-V2.md §3): the global record (ec_plat_settings), magic + version */
 #define EC_AS_MAGIC 0x53414345u   /* "ECAS" */
-#define EC_AS_VERSION 2
+#define EC_AS_VERSION 3
 #define EC_AS_V1_SIZE 20  /* 0.6.104: a version-1 record (0.6.0 .. 0.6.103) loads with the MIDI page's defaults */
+#define EC_AS_V2_SIZE 32  /* 0.6.106: a version-2 record (0.6.104 .. 0.6.105) loads with no learned CCs */
+#define EC_AS_LEARN 16    /* 0.6.106: MIDI LEARN's CCs at most */
 /* 0.6.1: the MODE POP-UP row is gone; the record keeps its layout, so older records load as they are.
  * 0.6.104: two pages, SETTINGS (rows up to EC_AS_MIDI0) and MIDI (docs/MIDI-LANES-PLAN.md); MIDI CC moved there */
 enum { EC_AS_THEME, EC_AS_KNOB, EC_AS_PREVIEW, EC_AS_AT, EC_AS_METRO, EC_AS_INTRO, EC_AS_LOCK,
-       EC_AS_NOTES, EC_AS_CLKIN, EC_AS_CLKOUT, EC_AS_PC, EC_AS_THRU, EC_AS_CC, EC_AS_CTRL, EC_AS_BEND, EC_AS_RESET,
-       EC_AS_NROW };
+       EC_AS_NOTES, EC_AS_CLKIN, EC_AS_CLKOUT, EC_AS_PC, EC_AS_THRU, EC_AS_CC, EC_AS_CTRL, EC_AS_BEND, EC_AS_LEARN_ON,
+       EC_AS_LEARNED, EC_AS_RESET, EC_AS_NROW };
 #define EC_AS_MIDI0 EC_AS_NOTES
 enum { EC_NOTES_OFF, EC_NOTES_SEL, EC_NOTES_CH };            /* NOTES IN: off / the selected track / CH 1-6 */
 enum { EC_CLK_AUTO, EC_CLK_INT, EC_CLK_EXT };                /* CLOCK IN */
@@ -89,7 +91,11 @@ typedef struct {
     uint8_t thru;      /* THRU: 0 off (default), 1 on */
     uint8_t ctrl_ch;   /* CTRL CH: 1..16 (default 16) */
     uint8_t bend;      /* BEND RANGE: 1..12, 24 semitones (default 2) */
-    uint8_t rsv[7];    /* (MIDI LEARN's count and the rest: written 0) */
+    uint8_t rsv[7];    /* (written 0) */
+    /* 0.6.106 (version 3): MIDI LEARN's CCs: CC learn_cc[i] moves param learn_id[i] (0 = a free entry), on the
+     * tracks its channel reaches, before the chart */
+    uint8_t learn_cc[EC_AS_LEARN];
+    uint8_t learn_id[EC_AS_LEARN];
 } ec_appset_t;
 
 /* the one-step (page, pattern) buffer of §2 */
@@ -167,6 +173,7 @@ typedef struct {
     /* APP SETTINGS */
     int as_open, as_row;
     int as_reset;              /* 0.6.104: RESET MIDI asked (F2 yes, F1 no) */
+    int learn_on;              /* 0.6.106: MIDI LEARN on (not saved: off at power-on) */
     ec_appset_t as, as_undo;   /* the live values, the values when it opened (F1 = back) */
     /* FILE (ec_file.c): the browser's folder (the cursor is ec_app.cursor, the row), the preview, the editor */
     char fdir[160];            /* "/audio", "/audio/breaks" */
@@ -357,6 +364,7 @@ void ec_pn_play(int on);                      /* 0.6.105: the transport as PLAY 
 void ec_pn_midi_knob(int k, int value);       /* 0.6.105: K1..K4 of the page on screen from CC 70-73 (pick-up) */
 int ec_pn_knob_sig(void);                     /* 0.6.105: changes when K1..K4 mean something else */
 float ec_pn_knob_frac(int k);                 /* 0.6.105: K1..K4's value 0..1 (-1: nothing on it) */
+int ec_pn_knob_param(int k);                  /* 0.6.106: K1..K4's track param id, -1 none */
 void ec_liverec_capture_take(void);           /* 0.6.105: CC 117: REC as a CAPTURE take (REC SETUP's mode kept) */
 int ec_kb_in_scale(int semis);                /* 0.6.62: the note is in the track's scale */
 int ec_kb_root(void);                         /* 0.6.62: the scale's root, 0 = C */
@@ -394,6 +402,9 @@ void ec_as_store(void);                       /* the live values (ec_app.pn.as) 
 void ec_as_knob(int role, int det);
 int ec_as_button(int b);                      /* 0.6.104: RESET MIDI's question: F1 / F2 answer it (1 = taken) */
 int ec_as_page(void);                         /* 0.6.104: the page the cursor is on: 0 SETTINGS, 1 MIDI */
+int ec_as_learned(void);                      /* 0.6.106: MIDI LEARN's CCs (how many) */
+int ec_as_learned_id(int cc);                 /*   .. the param CC cc was given, -1 none */
+int ec_as_learn(int cc, int id);              /*   .. CC cc moves param id (1 done, 0 full / not a param) */
 void ec_as_midi_reset(void);                  /* 0.6.104: RESET MIDI: the MIDI page + the project's track rows */
 const char *ec_as_row_label(int row);
 void ec_as_row_value(int row, char *out, int cap);

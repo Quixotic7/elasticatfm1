@@ -20,6 +20,7 @@
 #include "ec_scene.h"
 #include "ec_palette.h"
 #include "ec_screens.h"
+#include "ec_projfile.h"
 
 uint32_t fm1core_labels_epoch(void);
 const char *fm1core_label(int32_t which);
@@ -2387,6 +2388,94 @@ static void test_overview(void)
 
 /* 0.6.102 (owner; docs/MIDI-LANES-PLAN.md V): SHIFT / HOME held + B9 STEPS / B10 LANES in HOME's three views (one
  * choice for the three, lit while held); LANES draws the six tracks' steps under the header; kept over a restart */
+/* ------------------------------------------------------------------------------------------- 0.6.104 MIDI settings --- */
+static void test_midi_settings(void)
+{
+    static uint8_t buf[EC_PF_PACK_MAX];
+    static ec_project_t back;
+    const ec_appset_t keep = A->pn.as;
+    int32_t n;
+    int i, t0 = A->track;
+    btn(FM1P_B_GLO, 1);                                       /* APP SETTINGS (SHIFT + ARP) */
+    run(20);
+    press(FM1P_B_ARP, 40);
+    btn(FM1P_B_GLO, 0);
+    run(20);
+    CHECK(A->pn.as_open && !ec_as_page() && lbl(FM1CORE_LBL_KNOB0 + FM1P_E_ALGO, "PAGE"), "APP SETTINGS: SETTINGS, ALGO = %s",
+          L(FM1CORE_LBL_KNOB0 + FM1P_E_ALGO));
+    turn(FM1P_E_ALGO, 1);
+    run(20);
+    CHECK(ec_as_page() && A->pn.as_row == EC_AS_MIDI0 && lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K1, "NOTES IN"),
+          "ALGO: the MIDI page, NOTES IN first (K1 %s)", L(FM1CORE_LBL_KNOB0 + FM1P_E_K1));
+    for (i = EC_AS_MIDI0; i < EC_AS_CTRL; i++)                /* (SEL: a row a tick) */
+        turn(FM1P_E_SELECT, 1);
+    turn(FM1P_E_K1, -1);
+    run(20);
+    CHECK(A->pn.as.ctrl_ch == 15 && lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K1, "CTRL CH"), "CTRL CH 16 -> %d", A->pn.as.ctrl_ch);
+    press(FM1P_B_OCTUP, 40);
+    A->pn.as.ctrl_ch = 3;
+    ec_as_load();
+    CHECK(!A->pn.as_open && A->pn.as.ctrl_ch == 15, "F2 keeps it, in the record (%d)", A->pn.as.ctrl_ch);
+    /* LOOP SETUP: the track's rows (SHIFT + HOME) */
+    ec_pn_select_target(4);
+    btn(FM1P_B_GLO, 1);
+    run(20);
+    press(FM1P_B_HOME, 40);
+    btn(FM1P_B_GLO, 0);
+    run(20);
+    run(20);
+    for (i = 0; i < 16 && !lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K1, "MIDI IN"); i++) {
+        turn(FM1P_E_SELECT, 1);
+        run(20);                                              /* (the labels: a frame later) */
+    }
+    CHECK(A->settings && A->track == 4 && lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K1, "MIDI IN") && A->proj.midi.in_ch[4] == 5,
+          "LOOP SETUP on T5: MIDI IN (K1 %s, channel %d)", L(FM1CORE_LBL_KNOB0 + FM1P_E_K1), A->proj.midi.in_ch[4]);
+    turn(FM1P_E_K1, 2);
+    turn(FM1P_E_SELECT, 1);
+    turn(FM1P_E_K1, 3);
+    turn(FM1P_E_SELECT, 1);
+    turn(FM1P_E_K1, 3);
+    run(20);
+    CHECK(lbl(FM1CORE_LBL_KNOB0 + FM1P_E_K1, "MIDI SLICE") && A->proj.midi.in_ch[4] == 7 && A->proj.midi.out_ch[4] == 3 &&
+              A->proj.midi.slices[4] == EC_MSL_32C && A->proj.midi.in_ch[3] == 4,
+          "K1: IN 7, OUT 3, SLICE 32 CHR on T5 only (%d %d %d, T4 in %d)", A->proj.midi.in_ch[4], A->proj.midi.out_ch[4],
+          A->proj.midi.slices[4], A->proj.midi.in_ch[3]);
+    press(FM1P_B_OCTUP, 40);
+    n = ec_project_save(&A->proj, buf, sizeof buf);
+    CHECK(n > 0 && ec_project_load(&back, buf, (uint32_t)n) == 0 && !memcmp(&back.midi, &A->proj.midi, sizeof back.midi),
+          "the rows come back with the project (ECMI)");
+    n = ec_project_save_v1(&A->proj, buf, sizeof buf);
+    CHECK(n > 0 && ec_project_load(&back, buf, (uint32_t)n) == 0 && back.midi.in_ch[4] == 5 && back.midi.out_ch[4] == 0 &&
+              back.midi.slices[4] == EC_MSL_16W,
+          "a record without the chunk: the defaults (IN %d OUT %d)", back.midi.in_ch[4], back.midi.out_ch[4]);
+    /* RESET MIDI: asks, F1 no, F2 yes (the list stays open) */
+    btn(FM1P_B_GLO, 1);
+    run(20);
+    press(FM1P_B_ARP, 40);
+    btn(FM1P_B_GLO, 0);
+    run(20);
+    turn(FM1P_E_ALGO, 1);
+    for (i = EC_AS_MIDI0; i < EC_AS_RESET; i++)
+        turn(FM1P_E_SELECT, 1);
+    turn(FM1P_E_K1, 1);
+    run(20);
+    CHECK(A->pn.as_reset && lbl(FM1CORE_LBL_BTN0 + FM1P_B_OCTUP, "YES") && lbl(FM1CORE_LBL_BTN0 + FM1P_B_OCTDN, "NO"),
+          "RESET MIDI asks: F1 NO, F2 YES");
+    press(FM1P_B_OCTDN, 40);
+    CHECK(A->pn.as_open && !A->pn.as_reset && A->pn.as.ctrl_ch == 15 && A->proj.midi.in_ch[4] == 7,
+          "F1: no, the list stays open, nothing reset");
+    turn(FM1P_E_K1, 1);
+    press(FM1P_B_OCTUP, 40);
+    CHECK(A->pn.as_open && A->pn.as.ctrl_ch == 16 && A->proj.midi.in_ch[4] == 5 && A->proj.midi.out_ch[4] == 0 &&
+              A->proj.midi.slices[4] == EC_MSL_16W,
+          "F2: yes: CTRL CH %d, T5's rows back (IN %d)", A->pn.as.ctrl_ch, A->proj.midi.in_ch[4]);
+    press(FM1P_B_OCTDN, 40);
+    CHECK(!A->pn.as_open && A->pn.as.ctrl_ch == 16, "F1 after the reset: closed, the reset kept");
+    A->pn.as = keep;
+    ec_as_store();
+    ec_pn_select_target(t0);
+}
+
 static void test_lanes(void)
 {
     ec_ptrack_t *tr = ec_project_track(&A->proj, 0);
@@ -2612,6 +2701,7 @@ int main(int argc, char **argv)
     test_qa094();
     test_overview();
     test_lanes();
+    test_midi_settings();
     test_stems();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);

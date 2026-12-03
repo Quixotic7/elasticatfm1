@@ -196,8 +196,8 @@ static void test_appset_v1(void)
     uint8_t *rec = ec_plat_settings(&size);
     const ec_appset_t keep = A->pn.as;
     int r, popup_row = 0;
-    CHECK(rec && size >= sizeof V1 && sizeof(ec_appset_t) == sizeof V1, "the record's layout is 0.6.0's (%u bytes)",
-          (unsigned)sizeof(ec_appset_t));
+    CHECK(rec && size >= sizeof(ec_appset_t) && sizeof V1 == EC_AS_V1_SIZE && sizeof(ec_appset_t) == 32,
+          "0.6.104: the record is 0.6.0's + the MIDI page (%u bytes)", (unsigned)sizeof(ec_appset_t));
     if (!rec)
         return;
     memcpy(rec, V1, sizeof V1);
@@ -211,8 +211,12 @@ static void test_appset_v1(void)
     for (r = 0; r < EC_AS_NROW; r++)
         if (strstr(ec_as_row_label(r), "POP"))
             popup_row = 1;
-    CHECK(EC_AS_NROW == 8 && !popup_row && !strcmp(ec_as_row_label(1), "KNOB SPEED"), "no MODE POP-UP row, MODE LOCK last (%d rows)",
-          EC_AS_NROW);
+    CHECK(A->pn.as.version == EC_AS_VERSION && A->pn.as.notes_in == EC_NOTES_SEL && A->pn.as.clock_in == EC_CLK_AUTO &&
+              A->pn.as.ctrl_ch == 16 && A->pn.as.bend == 2 && !A->pn.as.clock_out && !A->pn.as.thru,
+          "0.6.104: the version-1 record gets the MIDI page's defaults (notes %d clock %d ctrl %d bend %d)",
+          A->pn.as.notes_in, A->pn.as.clock_in, A->pn.as.ctrl_ch, A->pn.as.bend);
+    CHECK(!popup_row && !strcmp(ec_as_row_label(1), "KNOB SPEED") && !strcmp(ec_as_row_label(EC_AS_MIDI0 - 1), "MODE LOCK"),
+          "no MODE POP-UP row, MODE LOCK last on SETTINGS (%d rows)", EC_AS_NROW);
     A->pn.as = keep;
     ec_as_store();
     ec_gfx_set_theme(A->pn.as.theme);

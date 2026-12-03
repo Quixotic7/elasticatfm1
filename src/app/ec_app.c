@@ -180,6 +180,14 @@ void ec_app_page(const ec_app_t *a, ec_page_t *out)
             ec_item_t *it = &out->it[out->n++];
             it->kind = EC_IT_UX, it->id = EC_UX_ADVANCE, it->flags = 0, it->label = "ADVANCE";
         }
+        if (a->cat == EC_CAT_SRC && out->n + 3 <= EC_PAGE_ITEMS) {   /* 0.6.104: the track's MIDI rows */
+            static const char *const ML[3] = {"MIDI IN", "MIDI OUT", "MIDI SLICE"};
+            int k;
+            for (k = 0; k < 3; k++) {
+                ec_item_t *it = &out->it[out->n++];
+                it->kind = EC_IT_UX, it->id = EC_UX_MIDI_IN + k, it->flags = 0, it->label = ML[k];
+            }
+        }
         return;
     }
     if (!a->settings && a == &ec_app && ec_pn_page(out))           /* 0.6.0: the fixed screens' cells */

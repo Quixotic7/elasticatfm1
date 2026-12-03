@@ -384,17 +384,20 @@ static void appset_screen(const ec_app_t *a)
     static char val[EC_AS_NROW][16];
     ec_kit_row_t rows[EC_AS_NROW];
     int ys[EC_AS_NROW];
+    const int midi = a->pn.as_row >= EC_AS_MIDI0;  /* 0.6.104: two pages, SETTINGS and MIDI (ALGO: the other) */
+    const int r0 = midi ? EC_AS_MIDI0 : 0, n = midi ? EC_AS_NROW - EC_AS_MIDI0 : EC_AS_MIDI0;
     int i;
     memset(rows, 0, sizeof rows);
-    for (i = 0; i < EC_AS_NROW; i++) {
-        ec_as_row_value(i, val[i], sizeof val[i]);
-        rows[i].label = ec_as_row_label(i);
+    for (i = 0; i < n; i++) {
+        ec_as_row_value(r0 + i, val[i], sizeof val[i]);
+        rows[i].label = ec_as_row_label(r0 + i);
         rows[i].value = val[i];
     }
-    rows[EC_AS_THEME].two = 1;                      /* 0.6.1: the theme's name on its own line (long names fit) */
-    ec_scr_header(a, "APP/SETTINGS", 0, "");
-    ec_kit_list(rows, EC_AS_NROW, a->pn.as_row, 12, H, ys);
-    if (ys[EC_AS_THEME] >= 0)                       /* THEME: the six after its label, the current one marked */
+    if (!midi)
+        rows[EC_AS_THEME].two = 1;                  /* 0.6.1: the theme's name on its own line (long names fit) */
+    ec_scr_header(a, midi ? "APP/MIDI" : "APP/SETTINGS", 0, "");
+    ec_kit_list(rows, n, a->pn.as_row - r0, 12, H, ys);
+    if (!midi && ys[EC_AS_THEME] >= 0)              /* THEME: the six after its label, the current one marked */
         for (i = 0; i < ec_gfx_themes(); i++)
             R(i == a->pn.as.theme ? EC_C_L15 : EC_C_L5, 32 + i * 6, ys[EC_AS_THEME] + 3, 4,
               i == a->pn.as.theme ? 6 : 4);

@@ -709,7 +709,7 @@ static void knob_labels(void)
     }
     if (P->as_open) {
         L(EC_LBL_KNOB0 + EC_E_SELECT, "ROW");
-        L(EC_LBL_KNOB0 + EC_E_ALGO, "");
+        L(EC_LBL_KNOB0 + EC_E_ALGO, "PAGE");      /* 0.6.104: SETTINGS / MIDI */
         L(EC_LBL_KNOB0 + EC_E_PRESETS, "");
         for (k = 0; k < 4; k++)                    /* 0.6.1: a list menu: K1 the selected row */
             L(EC_LBL_KNOB0 + EC_E_K1 + k, k ? "" : ec_as_row_label(P->as_row));
@@ -830,7 +830,7 @@ static void button_labels(void)
     L(EC_LBL_BTN0 + EC_B_PLAY, mode == EC_CAT_FILE ? "" : A->seq.playing ? "STOP" : "PLAY");
     L(EC_LBL_BTN0 + EC_B_REC, mode == EC_CAT_FILE ? "" : P->rs_open ? "OK" : A->fn ? "REC SETUP"
                                : ec_liverec_on() ? "REC OFF" : "REC");
-    if (A->e5.confirm) {
+    if (A->e5.confirm || (P->as_open && P->as_reset)) {   /* (0.6.104: RESET MIDI asks) */
         L(EC_LBL_BTN0 + EC_B_OCTDN, "NO");
         L(EC_LBL_BTN0 + EC_B_OCTUP, "YES");
     } else if (A->e5.naming) {                     /* 0.6.47: the keybed */

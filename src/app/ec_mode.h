@@ -49,13 +49,24 @@ enum { EC_UX_TARGET,   /* KEYBOARD: the target step (0 = live) */
        EC_UX_FXT0,     /* 0.6.3: FX SETUP: the effect type of slot 0 INSERT 1 .. 4 MASTER (EC_UX_FXT0 + slot) */
        EC_UX_FXT4 = EC_UX_FXT0 + 4,
        EC_UX_SMODE,    /* 0.6.3: FX SETUP with a bus targeted: the track's SEND MODE (send_tap) */
+       EC_UX_MIDI_IN,  /* 0.6.104: LOOP SETUP: the track's MIDI IN CH (project.midi) */
+       EC_UX_MIDI_OUT, /*   .. MIDI OUT CH */
+       EC_UX_MIDI_SL,  /*   .. MIDI SLICE# */
        EC_NUX };
 
 /* APP SETTINGS (docs/UX-V2.md §3): the global record (ec_plat_settings), magic + version */
 #define EC_AS_MAGIC 0x53414345u   /* "ECAS" */
-#define EC_AS_VERSION 1
-/* 0.6.1: the MODE POP-UP row is gone; the record keeps its layout (and version 1), so older records load as they are */
-enum { EC_AS_THEME, EC_AS_KNOB, EC_AS_PREVIEW, EC_AS_AT, EC_AS_METRO, EC_AS_CC, EC_AS_INTRO, EC_AS_LOCK, EC_AS_NROW };
+#define EC_AS_VERSION 2
+#define EC_AS_V1_SIZE 20  /* 0.6.104: a version-1 record (0.6.0 .. 0.6.103) loads with the MIDI page's defaults */
+/* 0.6.1: the MODE POP-UP row is gone; the record keeps its layout, so older records load as they are.
+ * 0.6.104: two pages, SETTINGS (rows up to EC_AS_MIDI0) and MIDI (docs/MIDI-LANES-PLAN.md); MIDI CC moved there */
+enum { EC_AS_THEME, EC_AS_KNOB, EC_AS_PREVIEW, EC_AS_AT, EC_AS_METRO, EC_AS_INTRO, EC_AS_LOCK,
+       EC_AS_NOTES, EC_AS_CLKIN, EC_AS_CLKOUT, EC_AS_PC, EC_AS_THRU, EC_AS_CC, EC_AS_CTRL, EC_AS_BEND, EC_AS_RESET,
+       EC_AS_NROW };
+#define EC_AS_MIDI0 EC_AS_NOTES
+enum { EC_NOTES_OFF, EC_NOTES_SEL, EC_NOTES_CH };            /* NOTES IN: off / the selected track / CH 1-6 */
+enum { EC_CLK_AUTO, EC_CLK_INT, EC_CLK_EXT };                /* CLOCK IN */
+enum { EC_PC_OFF, EC_PC_IN, EC_PC_OUT, EC_PC_INOUT };        /* PROG CHG */
 typedef struct {
     uint32_t magic;
     uint16_t version, size;
@@ -70,7 +81,15 @@ typedef struct {
     uint8_t intro;     /* the intro at power-on */
     uint8_t advance;   /* KEYBOARD: step entry advances (SHIFT + key: the other) */
     uint8_t glide;     /* CROSSFADER: the base glide time 0 instant, 1 fast, 2 medium, 3 slow */
-    uint8_t pad[2];
+    /* 0.6.104 (version 2): the MIDI page; version 1 had 2 bytes of padding here (written 0) and ended */
+    uint8_t notes_in;  /* NOTES IN: EC_NOTES_* (default SEL TRK) */
+    uint8_t clock_in;  /* CLOCK IN: EC_CLK_* (default AUTO) */
+    uint8_t clock_out; /* CLOCK OUT: 0 off (default), 1 on */
+    uint8_t prog_chg;  /* PROG CHG: EC_PC_* (default OFF) */
+    uint8_t thru;      /* THRU: 0 off (default), 1 on */
+    uint8_t ctrl_ch;   /* CTRL CH: 1..16 (default 16) */
+    uint8_t bend;      /* BEND RANGE: 1..12, 24 semitones (default 2) */
+    uint8_t rsv[7];    /* (MIDI LEARN's count and the rest: written 0) */
 } ec_appset_t;
 
 /* the one-step (page, pattern) buffer of §2 */
@@ -147,6 +166,7 @@ typedef struct {
     int bank;                  /* 0..3 */
     /* APP SETTINGS */
     int as_open, as_row;
+    int as_reset;              /* 0.6.104: RESET MIDI asked (F2 yes, F1 no) */
     ec_appset_t as, as_undo;   /* the live values, the values when it opened (F1 = back) */
     /* FILE (ec_file.c): the browser's folder (the cursor is ec_app.cursor, the row), the preview, the editor */
     char fdir[160];            /* "/audio", "/audio/breaks" */
@@ -365,6 +385,9 @@ void ec_ui_touched(void);                     /* 0.6.72: a key or button: the us
 void ec_as_tick(void);                        /* 0.6.65: the folder's copy (read when the flash has none, written) */
 void ec_as_store(void);                       /* the live values (ec_app.pn.as) to the record */
 void ec_as_knob(int role, int det);
+int ec_as_button(int b);                      /* 0.6.104: RESET MIDI's question: F1 / F2 answer it (1 = taken) */
+int ec_as_page(void);                         /* 0.6.104: the page the cursor is on: 0 SETTINGS, 1 MIDI */
+void ec_as_midi_reset(void);                  /* 0.6.104: RESET MIDI: the MIDI page + the project's track rows */
 const char *ec_as_row_label(int row);
 void ec_as_row_value(int row, char *out, int cap);
 extern const ec_appset_t *ec_as;              /* the live values */

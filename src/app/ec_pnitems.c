@@ -310,6 +310,9 @@ float ec_pn_item_value(int id)
     case EC_UX_ALOCKS: return (float)ec_scene_count(&A->proj.e5.sc, 0);
     case EC_UX_BLOCKS: return (float)ec_scene_count(&A->proj.e5.sc, 1);
     case EC_UX_ADVANCE: return (float)ec_as->advance;
+    case EC_UX_MIDI_IN: return (float)A->proj.midi.in_ch[A->track];
+    case EC_UX_MIDI_OUT: return (float)A->proj.midi.out_ch[A->track];
+    case EC_UX_MIDI_SL: return (float)A->proj.midi.slices[A->track];
     case EC_UX_PLAYING: return (float)A->proj.current;
     case EC_UX_FXT0:
     case EC_UX_FXT0 + 1:
@@ -337,6 +340,17 @@ void ec_pn_item_format(int id, float x, char *out, int cap)
     case EC_UX_PLOOP: ec_pn_loop_text(out, cap); break;
     case EC_UX_GLIDE: snprintf(out, (size_t)cap, "%s", G[clampi(n, 0, 3)]); break;
     case EC_UX_ADVANCE: snprintf(out, (size_t)cap, "%s", n ? "ON" : "OFF"); break;
+    case EC_UX_MIDI_IN:
+    case EC_UX_MIDI_OUT:
+        if (n <= 0)
+            snprintf(out, (size_t)cap, "OFF");
+        else
+            snprintf(out, (size_t)cap, "%d", n);
+        break;
+    case EC_UX_MIDI_SL: {
+        static const char *const SL[EC_MSL_N] = {"16 WHT", "32 WHT", "16 CHR", "32 CHR"};
+        snprintf(out, (size_t)cap, "%s", SL[clampi(n, 0, EC_MSL_N - 1)]);
+    } break;
     case EC_UX_FSLOT:
         if (n <= 0)
             snprintf(out, (size_t)cap, "FULL");
@@ -398,6 +412,9 @@ float ec_pn_item_frac(int id, float x)
     case EC_UX_ALOCKS:
     case EC_UX_BLOCKS: return x > 64 ? 1.0f : x / 64.0f;
     case EC_UX_ADVANCE: return x;
+    case EC_UX_MIDI_IN:
+    case EC_UX_MIDI_OUT: return x / 16.0f;
+    case EC_UX_MIDI_SL: return x / (float)(EC_MSL_N - 1);
     case EC_UX_PLAYING:
     case EC_UX_NEXT: return x < 0 ? 0 : x / (float)(EC_NPAT - 1);
     case EC_UX_FSLOT: return x / (float)EC_NSLOT;
@@ -431,6 +448,15 @@ void ec_pn_item_edit(int id, int det)
         P->as.advance = det > 0;
         ec_as_store();
         break;
+    case EC_UX_MIDI_IN:                            /* 0.6.104: the track's MIDI rows (the project's) */
+    case EC_UX_MIDI_OUT:
+    case EC_UX_MIDI_SL: {
+        ec_midiset_t *m = &A->proj.midi;
+        uint8_t *x = id == EC_UX_MIDI_IN ? &m->in_ch[A->track] : id == EC_UX_MIDI_OUT ? &m->out_ch[A->track]
+                                                                                      : &m->slices[A->track];
+        *x = (uint8_t)clampi(*x + det, 0, id == EC_UX_MIDI_SL ? EC_MSL_N - 1 : 16);
+        ec_app_mark_dirty();
+    } break;
     case EC_UX_SLEN:                               /* (not while a take is armed or running) */
         if (A->rec.state == EC_RS_IDLE)
             A->rec.len = clampi(A->rec.len + (det > 0 ? 1 : -1), 0, 4);

@@ -66,7 +66,8 @@ the cards; build only what is approved.
 
 ## Build order
 1. Step lanes (V1-V5): no MIDI, can ship first.
-2. The settings rows (APP SETTINGS MIDI page, LOOP SETUP rows) and their records.
+2. The settings rows (APP SETTINGS MIDI page, LOOP SETUP rows) and their records. Built in 0.6.104 (LEARNED waits for
+   step 3; the LOOP SETUP rows are labelled MIDI IN / MIDI OUT / MIDI SLICE).
 3. Notes in and control: I1, I2, I3, I6, I7, I8, I10, I11, then the CC map I9 with MIDI LEARN and RESET MIDI.
 4. Clock: I4, O1 (shared 24-ppqn timing; the tests feed a clock).
 5. Notes out: O2, O3, O4; then I5 / O5.

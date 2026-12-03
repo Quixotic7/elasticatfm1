@@ -102,6 +102,16 @@ typedef struct {
 } ec_recset_t;
 void ec_recset_default(ec_recset_t *r);
 
+/* 0.6.104: each track's MIDI rows (LOOP SETUP), per project, saved in the record's "ECMI" chunk (older records: the
+ * defaults) */
+enum { EC_MSL_16W, EC_MSL_32W, EC_MSL_16C, EC_MSL_32C, EC_MSL_N };   /* MIDI SLICE#: 16 / 32 keys, white / every key */
+typedef struct {
+    uint8_t in_ch[EC_NTRACK];     /* MIDI IN CH: 0 OFF, 1..16 (default T1 = 1 .. T6 = 6) */
+    uint8_t out_ch[EC_NTRACK];    /* MIDI OUT CH: 0 OFF (default), 1..16 */
+    uint8_t slices[EC_NTRACK];    /* MIDI SLICE#: EC_MSL_* (default 16 WHT) */
+} ec_midiset_t;
+void ec_midiset_default(ec_midiset_t *m);
+
 /* 0.6.0: PATTERN LAUNCH's banks */
 #define EC_NBANK 4
 #define EC_BANK_PATS 16
@@ -126,6 +136,7 @@ typedef struct ec_project {
     ec_proj_e5_t e5;
     /* 0.6.0 */
     ec_recset_t rec;              /* live recording (chunk "ECRS") */
+    ec_midiset_t midi;            /* 0.6.104: the tracks' MIDI rows (chunk "ECMI") */
 } ec_project_t;
 
 void ec_project_init(ec_project_t *p);                       /* a new project */
@@ -201,5 +212,6 @@ int ec_project_mtx_dropped(void);
 #define EC_PROJECT_VERSION 3          /* 0.6.0: sparse params, 64 patterns, 128 slots, "ECRS"; 3 (0.6.35): as 2, but a
                                        * missing SLOT is OFF (0.6.32's default); 1 in a version 2 record */
 #define EC_CHUNK_REC 0x53524345u      /* "ECRS": the record settings */
+#define EC_CHUNK_MIDI 0x494D4345u     /* "ECMI": 0.6.104, the tracks' MIDI rows */
 
 #endif

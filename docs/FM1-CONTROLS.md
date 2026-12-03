@@ -1361,10 +1361,13 @@ OK, F1 back, HOME closes.
   The top line: the project you work on and EDITED / SAVED. The lower half: the project under the cursor, its name
   big, its 64 patterns as blocks (written cream, the one it opens on in the accent), its tempo and samples.
 
-## APP SETTINGS (SHIFT + HOME)
+## APP SETTINGS (SHIFT + ARP)
 
-Everything global. They are saved in their own record of the cart's flash image, not in the project, so they
-survive project loads and new projects.
+Everything global. They are saved in their own record of the cart's flash image (and the folder's
+/data/settings.bin), not in the project, so they survive project loads and new projects. Two pages (0.6.104):
+**ALGO** turns to the other one (SETTINGS, MIDI); SEL also runs on from one page into the next.
+
+SETTINGS:
 
 | Row | Choices |
 |---|---|
@@ -1373,13 +1376,39 @@ survive project loads and new projects.
 | AUTO-PREVIEW | ON / OFF (FILE's browser) |
 | AFTERTOUCH | ON / OFF |
 | METRO SOUND | WOOD / BEEP / CLICK / COWBELL |
-| MIDI CC | OFF / 1 / 11 / 1+11 (the MW and EXPR inputs) |
 | INTRO | ON / OFF |
+| MODE LOCK | OFF / ON |
 
-- SEL the row; K1-K4 change the four rows of the cursor's group.
-- **F1 = back** (every change undone), **F2 = OK**, HOME closes and keeps.
+MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as the MIDI steps are built):
+
+| Row | Choices |
+|---|---|
+| NOTES IN | OFF / SEL TRK (default: notes play the selected track) / CH 1-6 (each track on its MIDI IN) |
+| CLOCK IN | AUTO (default) / INT / EXT |
+| CLOCK OUT | OFF (default) / ON |
+| PROG CHG | OFF (default) / IN / OUT / IN+OUT |
+| THRU | OFF (default) / ON |
+| MIDI CC | OFF / 1 / 11 / 1+11 (the MW and EXPR inputs; default 1+11) |
+| CTRL CH | 1-16 (default 16): transport, K1-K4 and mute / solo by MIDI |
+| BEND RANGE | 1-12, 24 semitones (default 2) |
+| RESET MIDI | K1 asks; **F2 = yes** (the MIDI page and the open project's track MIDI rows back to their defaults; the list stays open), F1 = no |
+
+- SEL the row, K1 its value.
+- **F1 = back** (every change undone), **F2 = OK**, HOME closes and keeps. A RESET MIDI is kept even after F1.
 - The same record holds KEYBOARD's ADVANCE (HOME's settings) and CROSSFADER's glide time (W13-W16).
-- 0.6.1 dropped the MODE POP-UP row; a 0.6.0 record still loads with all its other values.
+- 0.6.1 dropped the MODE POP-UP row; a 0.6.0 record still loads with all its other values. A record from before
+  0.6.104 loads with the MIDI page's defaults.
+
+### LOOP SETUP's MIDI rows (0.6.104)
+
+LOOP SETUP (SHIFT + HOME) ends with the selected track's MIDI rows, saved in the project (older projects load with
+the defaults):
+
+| Row | Choices |
+|---|---|
+| MIDI IN | OFF / 1-16 (default T1 = 1 .. T6 = 6) |
+| MIDI OUT | OFF (default) / 1-16 |
+| MIDI SLICE | 16 WHT (default) / 32 WHT / 16 CHR / 32 CHR: SLICE and LOOP tracks, the keys from C3 up that play slices or loop positions (WHT white keys only, CHR every key) |
 
 
 ## Machines, warp modes and FX

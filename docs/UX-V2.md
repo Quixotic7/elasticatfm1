@@ -1843,3 +1843,25 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
 - Lanes are 10 apart from y 11 (cap 2, gap 1, block 5, lock 1). The selected track's lane is always on its shown page
   (ALGO and the selection move it, as in STEPS); another lane, playing, follows its playhead's page.
 - test_lanes: the strip's colours; ALGO selecting step 2 draws its white cap in T1's lane.
+
+## 99. 0.6.104: the MIDI settings (owner, 2026-12-03)
+
+- Step 2 of docs/MIDI-LANES-PLAN.md: the settings rows and their records, no MIDI handling yet (steps 3-5).
+- APP SETTINGS has two pages: SETTINGS and MIDI (header APP/SETTINGS, APP/MIDI). ALGO (labelled PAGE) jumps to the
+  other page's first row; SEL runs through both. MIDI CC moved to the MIDI page. The MIDI rows: NOTES IN (OFF / SEL
+  TRK / CH 1-6), CLOCK IN (AUTO / INT / EXT), CLOCK OUT, PROG CHG (OFF / IN / OUT / IN+OUT), THRU, MIDI CC, CTRL CH
+  (1-16), BEND RANGE (1-12, 24), RESET MIDI. Defaults: SEL TRK, AUTO (Q5), clock out / program change / thru off,
+  CTRL CH 16, bend 2.
+- RESET MIDI: K1 asks (the row shows F2=YES, F1 / F2 read NO / YES); F2 puts the MIDI page and the open project's
+  track rows back and keeps them (F1 after it doesn't bring them back); F1, or moving off the row, says no. The list
+  stays open either way.
+- The record (ec_appset_t) is version 2, 32 bytes: the MIDI fields in version 1's padding and after it. A version-1
+  record (20 bytes, in the flash or /data/settings.bin) loads with its values and the MIDI defaults.
+- LOOP SETUP ends with the selected track's MIDI IN (OFF / 1-16, default the track's number), MIDI OUT (OFF / 1-16,
+  default OFF) and MIDI SLICE (16 WHT / 32 WHT / 16 CHR / 32 CHR). They are per project (ec_project_t.midi, the
+  record's "ECMI" chunk), not per pattern; a project without the chunk loads with the defaults. (The board's
+  MIDI IN CH / MIDI OUT CH / MIDI SLICE# would not fit the 10-character knob label.)
+- LEARNED (MIDI LEARN's count) comes with the CC map in step 3.
+- test_ux test_midi_settings: ALGO to the MIDI page, CTRL CH kept in the record, LOOP SETUP's three rows on T5 only,
+  the rows through a save / load and a record without the chunk, RESET MIDI's no and yes. test_v61ux: a version-1
+  record gets the MIDI defaults.

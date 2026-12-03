@@ -187,6 +187,15 @@ void ec_project_init(ec_project_t *p)
         ec_bus_default(p->bus[i]);
     ec_e5_project_init(p);                 /* E5 */
     ec_recset_default(&p->rec);            /* 0.6.0 */
+    ec_midiset_default(&p->midi);          /* 0.6.104 */
+}
+
+void ec_midiset_default(ec_midiset_t *m)
+{
+    int t;
+    memset(m, 0, sizeof *m);
+    for (t = 0; t < EC_NTRACK; t++)
+        m->in_ch[t] = (uint8_t)(t + 1);
 }
 
 void ec_bus_default(float *v)
@@ -493,6 +502,7 @@ static uint32_t fnv1a(const uint8_t *b, uint32_t n)
 #define HDR 16u   /* magic, version, flags, payload length, checksum */
 #define TAG_BUS 0x42344345u   /* "EC4B" */
 #define REC_CHUNK_VERSION 1
+#define MIDI_CHUNK_VERSION 1
 
 void ec_recset_default(ec_recset_t *r)
 {
@@ -647,6 +657,17 @@ static int32_t emit(const ec_project_t *p, uint8_t *b, uint32_t cap, int ver)
         w8(&o, r->hard);
         w8(&o, r->add);
     }
+    if (ver >= 2) {   /* 0.6.104 "ECMI": the tracks' MIDI rows: version, tracks, then IN, OUT, SLICE# a track */
+        w32(&o, EC_CHUNK_MIDI);
+        w32(&o, 2 + 3 * EC_NTRACK);
+        w8(&o, MIDI_CHUNK_VERSION);
+        w8(&o, EC_NTRACK);
+        for (t = 0; t < EC_NTRACK; t++) {
+            w8(&o, p->midi.in_ch[t]);
+            w8(&o, p->midi.out_ch[t]);
+            w8(&o, p->midi.slices[t]);
+        }
+    }
     if (o.bad)
         return -1;
     if (b) {
@@ -695,6 +716,20 @@ static void load_rec_chunk(ec_project_t *p, const uint8_t *b, uint32_t n)
     r->automation = b[9] ? 1 : 0;
     r->hard = b[10] ? 1 : 0;
     r->add = n >= 12 && b[11] ? 1 : 0;            /* 0.6.87 */
+}
+
+static void load_midi_chunk(ec_project_t *p, const uint8_t *b, uint32_t n)
+{
+    uint32_t t, nt;
+    if (n < 2 || b[0] != MIDI_CHUNK_VERSION)
+        return;
+    nt = b[1];
+    for (t = 0; t < nt && t < EC_NTRACK && 2 + 3 * t + 3 <= n; t++) {
+        const uint8_t *x = b + 2 + 3 * t;
+        p->midi.in_ch[t] = x[0] <= 16 ? x[0] : (uint8_t)(t + 1);
+        p->midi.out_ch[t] = x[1] <= 16 ? x[1] : 0;
+        p->midi.slices[t] = x[2] < EC_MSL_N ? x[2] : EC_MSL_16W;
+    }
 }
 
 /* 0.6.1: a record's header and checksum, without parsing it: its whole length, or -1 */
@@ -943,6 +978,8 @@ int ec_project_load(ec_project_t *p, const uint8_t *buf, uint32_t n)
             ec_e5_chunk_load(p, buf + o.n, clen);
         } else if (tag == EC_CHUNK_REC) {   /* 0.6.0: the record settings */
             load_rec_chunk(p, buf + o.n, clen);
+        } else if (tag == EC_CHUNK_MIDI) {  /* 0.6.104: the tracks' MIDI rows */
+            load_midi_chunk(p, buf + o.n, clen);
         }
         o.n = end;
     }

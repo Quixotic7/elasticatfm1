@@ -19,6 +19,20 @@
 
 const ec_appset_t *ec_as = &ec_app.pn.as;
 
+/* 0.6.104: the MIDI page's defaults (RESET MIDI, and a version-1 record) */
+static void midi_defaults(ec_appset_t *s)
+{
+    s->notes_in = EC_NOTES_SEL;
+    s->clock_in = EC_CLK_AUTO;
+    s->clock_out = 0;
+    s->prog_chg = EC_PC_OFF;
+    s->thru = 0;
+    s->cc = 3;
+    s->ctrl_ch = 16;
+    s->bend = 2;
+    memset(s->rsv, 0, sizeof s->rsv);
+}
+
 static void defaults(ec_appset_t *s)
 {
     memset(s, 0, sizeof *s);
@@ -34,6 +48,7 @@ static void defaults(ec_appset_t *s)
     s->intro = 1;
     s->advance = 1;
     s->glide = 2;            /* MED */
+    midi_defaults(s);
 }
 
 static int clampi(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -89,7 +104,7 @@ void ec_as_tick(void)
         if (r == FS_ENOFOLDER) {
             g_wait = 1;
             g_changed = ec_fs_changed();
-        } else if (r == (int32_t)sizeof g_buf && fix(&g_buf) && !P->as_open) {
+        } else if ((r == (int32_t)sizeof g_buf || r == EC_AS_V1_SIZE) && fix(&g_buf) && !P->as_open) {
             P->as = g_buf;                         /* the folder's: into this version's flash too */
             ec_gfx_set_theme(P->as.theme);
             ec_as_store();
@@ -104,7 +119,16 @@ void ec_as_tick(void)
 static int fix(ec_appset_t *ps)
 {
     ec_appset_t s = *ps;
-    if (s.magic != EC_AS_MAGIC || s.version != EC_AS_VERSION || s.size != sizeof s)
+    if (s.magic != EC_AS_MAGIC)
+        return 0;
+    if (s.version == 1 && s.size == EC_AS_V1_SIZE) {   /* 0.6.104: 0.6.0 .. 0.6.103's record: + the MIDI page */
+        const uint8_t cc = s.cc;
+        midi_defaults(&s);
+        s.cc = cc;
+        s.version = EC_AS_VERSION;
+        s.size = (uint16_t)sizeof s;
+    }
+    if (s.version != EC_AS_VERSION || s.size != sizeof s)
         return 0;
     s.theme = (uint8_t)clampi(s.theme, 0, ec_gfx_themes() - 1);
     s.mode_lock = s.mode_lock == 1;              /* (0.6.0 wrote 0 here: MODE LOCK off) */
@@ -116,6 +140,13 @@ static int fix(ec_appset_t *ps)
     s.intro = s.intro != 0;
     s.advance = s.advance != 0;
     s.glide &= 3;
+    s.notes_in = (uint8_t)clampi(s.notes_in, 0, EC_NOTES_CH);
+    s.clock_in = (uint8_t)clampi(s.clock_in, 0, EC_CLK_EXT);
+    s.clock_out = s.clock_out != 0;
+    s.prog_chg = (uint8_t)clampi(s.prog_chg, 0, EC_PC_INOUT);
+    s.thru = s.thru != 0;
+    s.ctrl_ch = (uint8_t)clampi(s.ctrl_ch, 1, 16);
+    s.bend = s.bend == 24 ? 24 : (uint8_t)clampi(s.bend, 1, 12);
     *ps = s;
     return 1;
 }
@@ -141,6 +172,7 @@ void ec_as_open(void)
     P->as_undo = P->as;
     P->as_open = 1;
     P->as_row = 0;
+    P->as_reset = 0;
     A->redraw = 1;
 }
 
@@ -154,13 +186,43 @@ void ec_as_close(int keep)
         P->as = P->as_undo;
     ec_gfx_set_theme(P->as.theme);
     P->as_open = 0;
+    P->as_reset = 0;
     A->redraw = 1;
+}
+
+int ec_as_page(void) { return P->as_row >= EC_AS_MIDI0; }
+
+/* 0.6.104: RESET MIDI: the MIDI page back to its defaults (kept at once: F1 doesn't bring them back) and the open
+ * project's track rows */
+void ec_as_midi_reset(void)
+{
+    midi_defaults(&P->as);
+    midi_defaults(&P->as_undo);
+    ec_as_store();
+    ec_midiset_default(&A->proj.midi);
+    ec_app_mark_dirty();
+    A->redraw = 1;
+}
+
+/* 0.6.104: while RESET MIDI asks, F2 says yes and F1 no (the list stays open); 1 = the button was taken */
+int ec_as_button(int b)
+{
+    if (!P->as_open || !P->as_reset || (b != EC_B_OCTUP && b != EC_B_OCTDN))
+        return 0;
+    P->as_reset = 0;
+    if (b == EC_B_OCTUP) {
+        ec_as_midi_reset();
+        ec_app_message("MIDI RESET");
+    }
+    A->redraw = 1;
+    return 1;
 }
 
 const char *ec_as_row_label(int row)
 {
     static const char *const L[EC_AS_NROW] = {"THEME", "KNOB SPEED", "AUTO-PREVIEW", "AFTERTOUCH", "METRO SOUND",
-                                              "MIDI CC", "INTRO", "MODE LOCK"};
+                                              "INTRO", "MODE LOCK", "NOTES IN", "CLOCK IN", "CLOCK OUT",
+                                              "PROG CHG", "THRU", "MIDI CC", "CTRL CH", "BEND RANGE", "RESET MIDI"};
     return row >= 0 && row < EC_AS_NROW ? L[row] : "";
 }
 
@@ -168,6 +230,8 @@ void ec_as_row_value(int row, char *out, int cap)
 {
     static const char *const KS[3] = {"SLOW", "MED", "FAST"};
     static const char *const CC[4] = {"OFF", "1", "11", "1+11"};
+    static const char *const NI[3] = {"OFF", "SEL TRK", "CH 1-6"}, *const CK[3] = {"AUTO", "INT", "EXT"},
+                             *const PC[4] = {"OFF", "IN", "OUT", "IN+OUT"};
     const ec_appset_t *s = &P->as;
     switch (row) {
     case EC_AS_THEME: snprintf(out, (size_t)cap, "%s", ec_gfx_theme_name(s->theme)); break;
@@ -178,6 +242,14 @@ void ec_as_row_value(int row, char *out, int cap)
     case EC_AS_CC: snprintf(out, (size_t)cap, "%s", CC[s->cc & 3]); break;
     case EC_AS_INTRO: snprintf(out, (size_t)cap, "%s", s->intro ? "ON" : "OFF"); break;
     case EC_AS_LOCK: snprintf(out, (size_t)cap, "%s", s->mode_lock ? "ON" : "OFF"); break;
+    case EC_AS_NOTES: snprintf(out, (size_t)cap, "%s", NI[clampi(s->notes_in, 0, 2)]); break;
+    case EC_AS_CLKIN: snprintf(out, (size_t)cap, "%s", CK[clampi(s->clock_in, 0, 2)]); break;
+    case EC_AS_CLKOUT: snprintf(out, (size_t)cap, "%s", s->clock_out ? "ON" : "OFF"); break;
+    case EC_AS_PC: snprintf(out, (size_t)cap, "%s", PC[clampi(s->prog_chg, 0, 3)]); break;
+    case EC_AS_THRU: snprintf(out, (size_t)cap, "%s", s->thru ? "ON" : "OFF"); break;
+    case EC_AS_CTRL: snprintf(out, (size_t)cap, "%d", s->ctrl_ch); break;
+    case EC_AS_BEND: snprintf(out, (size_t)cap, "%d", s->bend); break;
+    case EC_AS_RESET: snprintf(out, (size_t)cap, "%s", P->as_reset ? "F2=YES" : ""); break;
     default: out[0] = 0; break;
     }
 }
@@ -198,14 +270,32 @@ static void edit(int row, int d)
     case EC_AS_CC: s->cc = (uint8_t)clampi(s->cc + (d > 0 ? 1 : -1), 0, 3); break;
     case EC_AS_INTRO: s->intro = d > 0; break;
     case EC_AS_LOCK: s->mode_lock = d > 0; break;
+    case EC_AS_NOTES: s->notes_in = (uint8_t)clampi(s->notes_in + (d > 0 ? 1 : -1), 0, EC_NOTES_CH); break;
+    case EC_AS_CLKIN: s->clock_in = (uint8_t)clampi(s->clock_in + (d > 0 ? 1 : -1), 0, EC_CLK_EXT); break;
+    case EC_AS_CLKOUT: s->clock_out = d > 0; break;
+    case EC_AS_PC: s->prog_chg = (uint8_t)clampi(s->prog_chg + (d > 0 ? 1 : -1), 0, EC_PC_INOUT); break;
+    case EC_AS_THRU: s->thru = d > 0; break;
+    case EC_AS_CTRL: s->ctrl_ch = (uint8_t)clampi(s->ctrl_ch + d, 1, 16); break;
+    case EC_AS_BEND: {                             /* 1..12, then 24 */
+        int b = s->bend == 24 ? 13 : s->bend;
+        b = clampi(b + (d > 0 ? 1 : -1), 1, 13);
+        s->bend = (uint8_t)(b == 13 ? 24 : b);
+    } break;
+    case EC_AS_RESET: P->as_reset = 1; break;      /* K1 asks; F2 yes, F1 no */
     default: break;
     }
 }
 
 void ec_as_knob(int role, int det)
 {
-    if (ec_app_list_knob(role, det > 0 ? 1 : -1, &P->as_row, EC_AS_NROW))
+    const int row = P->as_row;
+    if (role == EC_E_ALGO) {                       /* 0.6.104: ALGO: the other page (its first row) */
+        P->as_row = det > 0 ? EC_AS_MIDI0 : 0;
+        A->redraw = 1;
+    } else if (ec_app_list_knob(role, det > 0 ? 1 : -1, &P->as_row, EC_AS_NROW))
         edit(P->as_row, det);
+    if (P->as_row != row)
+        P->as_reset = 0;                           /* (moving away says no) */
     A->redraw = 1;
 }
 

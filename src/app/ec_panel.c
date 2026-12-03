@@ -533,6 +533,8 @@ static int popup_button(int b)
         return 0;
     }
     if (P->as_open) {                              /* APP SETTINGS: F1 back, F2 OK, HOME closes (keeps) */
+        if (ec_as_button(b))                       /* 0.6.104: RESET MIDI's question */
+            return 1;
         if (f || b == EC_B_HOME) {
             ec_as_close(b != EC_B_OCTDN);
             return 1;

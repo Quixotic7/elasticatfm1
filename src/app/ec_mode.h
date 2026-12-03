@@ -351,6 +351,13 @@ const char *ec_kb_page_name(int p);           /* 0.6.66: "SCALE", "TRIG 2", "WAR
 int ec_kb_step_notes(void);                   /* 0.6.64: STEP layer: B1..B10 play the scale */
 int ec_kb_scale_layout(void);                 /* 0.6.62: IN SCALE (a loop track) */
 int ec_kb_snap(int semis);                    /* 0.6.69: the nearest note in the scale */
+int ec_kb_snap_track(int t, int semis);       /* 0.6.105: track t's scale (a MIDI note) */
+void ec_kb_midi_entry(int down, int semis, int slice, int vel);   /* 0.6.105: a MIDI note in step entry */
+void ec_pn_play(int on);                      /* 0.6.105: the transport as PLAY would (MIDI Start / Stop) */
+void ec_pn_midi_knob(int k, int value);       /* 0.6.105: K1..K4 of the page on screen from CC 70-73 (pick-up) */
+int ec_pn_knob_sig(void);                     /* 0.6.105: changes when K1..K4 mean something else */
+float ec_pn_knob_frac(int k);                 /* 0.6.105: K1..K4's value 0..1 (-1: nothing on it) */
+void ec_liverec_capture_take(void);           /* 0.6.105: CC 117: REC as a CAPTURE take (REC SETUP's mode kept) */
 int ec_kb_in_scale(int semis);                /* 0.6.62: the note is in the track's scale */
 int ec_kb_root(void);                         /* 0.6.62: the scale's root, 0 = C */
 void ec_kb_page(int d, int absolute);         /* 0.6.62: KEYBOARD's knob page (SEL by d; absolute: page d) */

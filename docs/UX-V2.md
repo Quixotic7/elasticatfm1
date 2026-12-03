@@ -1865,3 +1865,32 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
 - test_ux test_midi_settings: ALGO to the MIDI page, CTRL CH kept in the record, LOOP SETUP's three rows on T5 only,
   the rows through a save / load and a record without the chunk, RESET MIDI's no and yes. test_v61ux: a version-1
   record gets the MIDI defaults.
+
+## 100. 0.6.105: MIDI in: notes and control (owner, 2026-12-03)
+
+- Step 3 of docs/MIDI-LANES-PLAN.md, first half (I1, I2, I3, I6, I7, I8, I10, I11); the CC map I9 with MIDI LEARN
+  follows. ec_midi.c reads a queue ec_core.c's midi_in fills (the host may call from another thread) at the panel's
+  tick; MIDI out has its queue too (midi_out_take).
+- Which tracks a message reaches: CTRL CH = the selected track, whatever NOTES IN says; NOTES IN SEL TRK = the
+  selected track on any channel; CH 1-6 = every track whose MIDI IN is the channel; OFF = only CTRL CH. A bus
+  selected: nothing through the selection.
+- Notes: pitched tracks (TRIG, NEIGH, INPUT) play the note, C4 (60) = NOTE 0, snapped to the track's KEYBOARD scale;
+  TRIG with VOICE MODE POLY: a note past the first is its own chord voice (slots 25-32; the keys use 9 up), mono
+  tracks sound the newest note held. SLICE / RAZOR tracks: pads, LOOP tracks: loop keys, from C3 (48) up as MIDI
+  SLICE says; notes outside do nothing (and on SLICE, past the track's slice count). On the selected track a note
+  is a key: KEYBOARD's step entry writes it (a target step, REC off; chords with POLY), live REC records it, with
+  its held length (live REC's key slots 32-63).
+- CC 7 VOL and CC 10 PAN over the whole range (live REC's AUTOMATION on the selected track); channel pressure =
+  the matrix's AT (the higher of it and the keys'); pitch bend +- BEND RANGE on the track's pitch (a DSP offset
+  beside the PITCH mod bus; the selection moving on unbends the old track); CC 120 / 123 let the channel's notes go.
+- CTRL CH: CC 115 PLAY / STOP, 116 REC (as its tap), 117 CAPTURE (REC as a CAPTURE take whatever REC SETUP's mode;
+  the mode comes back when the take ends), a value of 64 or more = a press; CC 50-55 mute and 56-61 solo T1-T6
+  (64 or more on); Start / Continue = PLAY, Stop = STOP (CLOCK IN comes with step 4); MMC Play / Stop / Record strobe /
+  Record exit.
+- CC 70-73 = K1-K4 of the page on screen (a list: K1 its row; pop-ups: nothing), through the knob's own turns one
+  detent at a time (no acceleration). Pick-up: a CC does nothing until it reaches or passes the knob's value, again
+  after K1-K4 change meaning. Once a CC 70-73 has come in, K1-K4's values go out on CTRL CH (CC 70-73) whenever they
+  change meaning (a page, a mode, a track), for LED rings and motor knobs.
+- test_ux test_midi_in: SEL TRK and its scale snap, CH 1-6 to a SLICE and a LOOP track, 16 CHR, CC 123, CTRL CH,
+  VOL / PAN / AT / bend, CC 115, Start / Stop, MMC, CC 116, mute / solo, CC 70's pick-up and the feedback out, step
+  entry in KEYBOARD.

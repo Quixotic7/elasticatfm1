@@ -62,6 +62,10 @@ int ec_key_upper(int key);             /* key -> upper-row index 0..10 (a sharp)
 int ec_key_of_lower(int i);            /* lower index 0..15 -> key */
 int ec_key_of_upper(int i);            /* upper index 0..10 -> key */
 
+/* ---- 0.6.105: MIDI (USB-MIDI packets: CIN | status << 8 | d1 << 16 | d2 << 24) ---- */
+int ec_plat_midi_pop(uint32_t *pkt);   /* the next packet in, 0 none */
+void ec_plat_midi_send(uint32_t pkt);  /* a packet out (the host takes it) */
+
 /* ---- outputs ---- */
 void ec_plat_led_key(int key, uint8_t level);          /* a note key's LED */
 void ec_plat_led_lower(int i, uint8_t level);          /* lower key i (0..15) */

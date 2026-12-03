@@ -155,7 +155,7 @@ static double track_cps(const ec_dsp_t *d, const ec_track_t *t, double s, double
 static double pitch_ratio(const ec_track_t *t)
 {
     /* + the PITCH mod bus, +-12 st (E4) */
-    return ec_clampd(ec_midiratio(t->pitch_lag + ec_clampf(t->mods[EC_MOD_PITCH], -1.f, 1.f) * 12.f),
+    return ec_clampd(ec_midiratio(t->pitch_lag + ec_clampf(t->mods[EC_MOD_PITCH], -1.f, 1.f) * 12.f + t->bend),
                      1.0 / 32.0, 32.0);
 }
 
@@ -1253,6 +1253,12 @@ void ec_dsp_mod_live(ec_dsp_t *d, int track, float at, float mw, float expr)
     d->tr[track].mod.live[0] = ec_clampf(at, 0.f, 1.f);
     d->tr[track].mod.live[1] = ec_clampf(mw, 0.f, 1.f);
     d->tr[track].mod.live[2] = ec_clampf(expr, 0.f, 1.f);
+}
+
+void ec_dsp_bend(ec_dsp_t *d, int track, float semis)
+{
+    if (!d || track < 0 || track >= EC_TRACKS) return;
+    d->tr[track].bend = ec_clampf(semis, -24.f, 24.f);
 }
 
 void ec_dsp_mod_sources(const ec_dsp_t *d, int track, float *src)

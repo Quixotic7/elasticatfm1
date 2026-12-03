@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "ec_app.h"
+#include "ec_midi.h"
 #include "ec_holdmenu.h"
 #include "ec_browse.h"
 #include "ec_gfx.h"
@@ -121,6 +122,7 @@ void ec_pn_init(void)
     A->mk.held = A->mk.hot_id = -1;
     ec_as_load();
     ec_ui_init();                                  /* 0.6.75: where the user was: read again at every power-on */
+    ec_midi_init();                                /* 0.6.105 */
     ec_gfx_set_theme(ec_as->theme);
     P->pv_handle = -1;                             /* FILE: the browser at /audio, no preview */
     P->ed_hold = P->pool_carry = -1;
@@ -569,6 +571,7 @@ static int popup_button(int b)
     return 0;
 }
 
+static void play_press(void);
 static void button_down(int b)
 {
     if (b == EC_B_FN) {
@@ -631,19 +634,7 @@ static void button_down(int b)
     }
     switch (b) {
     case EC_B_PLAY:                                /* start / stop at once, on press */
-        if (!A->seq.playing && ec_rzui_live(A)) {  /* 0.6.97: LIVE CHOP: PLAY runs the pass (or stops it) */
-            ec_rzui_live_go(A);
-            break;
-        }
-        if (ec_app_mode() == EC_CAT_FILE && !A->seq.playing && ec_file_play_leave())
-            break;                                 /* 0.6.11: the EDITOR / RAZOR can't play: it goes to BROWSE first */
-        if (A->seq.playing) {
-            ec_liverec_stop();                     /* (0.6.59: first: a CAPTURE take's length needs the clock) */
-            ec_seq_stop(&A->seq);
-        } else
-            ec_seq_start(&A->seq);
-        if (A->dirty)
-            A->dirty_ms = A->ms;
+        play_press();
         break;
     case EC_B_REC:
         if (ec_app_mode() == EC_CAT_FILE || ec_app_mode() == EC_MODE_PROJECTS)   /* (FILE: nothing; 0.6.56, QA C14:
@@ -756,6 +747,31 @@ static void step_up(int i, int vel)
         ec_seq_touch(&A->seq, A->track);
         ec_app_mark_dirty();
     }
+}
+
+/* PLAY: start / stop at once (0.6.105: MIDI's Start / Stop / CC 115 too) */
+static void play_press(void)
+{
+    if (!A->seq.playing && ec_rzui_live(A)) {      /* 0.6.97: LIVE CHOP: PLAY runs the pass (or stops it) */
+        ec_rzui_live_go(A);
+        return;
+    }
+    if (ec_app_mode() == EC_CAT_FILE && !A->seq.playing && ec_file_play_leave())
+        return;                                    /* 0.6.11: the EDITOR / RAZOR can't play: it goes to BROWSE first */
+    if (A->seq.playing) {
+        ec_liverec_stop();                         /* (0.6.59: first: a CAPTURE take's length needs the clock) */
+        ec_seq_stop(&A->seq);
+    } else
+        ec_seq_start(&A->seq);
+    if (A->dirty)
+        A->dirty_ms = A->ms;
+    A->redraw = 1;
+}
+
+void ec_pn_play(int on)
+{
+    if (!on != !A->seq.playing)
+        play_press();
 }
 
 /* LOOP ENGINE: the white keys play the loop (slice tracks: the pads) */
@@ -1459,6 +1475,7 @@ void ec_pn_tick(const void *vin)
         }
         last = m;
     }
+    ec_midi_tick();                                /* 0.6.105: MIDI in */
     if ((in->btn_down || in->key_down) && ec_stems_busy()) {
         ec_stems_cancel();                         /* 0.6.98: any key or button stops an export (and does nothing else) */
         return;
@@ -1614,4 +1631,95 @@ const char *ec_pn_roles(int mode, int *cur)
         break;
     }
     return r;
+}
+
+/* ------------------------------------------------------------------------------------------- 0.6.105: MIDI knobs --- */
+/* K1..K4 of the page on screen as an item (a list: K1 its row; pop-ups and naming: nothing) */
+static int knob_item(int k, ec_item_t *out)
+{
+    ec_page_t pg;
+    int cell;
+    if (k < 0 || k > 3 || A->e5.naming || P->as_open || P->rs_open || A->rec.open || ec_app_shift_map(A) || P->cat)
+        return 0;
+    if (UX->f3) {
+        ec_page_f3(&pg);
+        cell = k;
+    } else {
+        ec_app_page(A, &pg);
+        if (A->settings) {
+            if (k)
+                return 0;
+            cell = ec_app_set_item(A, &pg);
+        } else
+            cell = ec_app_lane(A, &pg) * 4 + k;
+    }
+    if (cell < 0 || cell >= pg.n || pg.it[cell].kind == EC_IT_BLANK)
+        return 0;
+    ec_mk_item(&pg.it[cell], out);
+    return 1;
+}
+
+float ec_pn_knob_frac(int k)
+{
+    ec_item_t it;
+    float f;
+    if (!knob_item(k, &it))
+        return -1.0f;
+    f = ec_app_item_frac(A, &it, ec_app_item_value(A, &it, 0));
+    return f < 0 ? 0 : f > 1 ? 1 : f;
+}
+
+int ec_pn_knob_sig(void)
+{
+    uint32_t h = 2166136261u;
+    int k;
+    for (k = 0; k < 4; k++) {
+        ec_item_t it;
+        const int on = knob_item(k, &it);
+        h = (h ^ (uint32_t)(on ? it.kind * 1024 + it.id + 1 : 0)) * 16777619u;
+    }
+    h = (h ^ (uint32_t)(A->track + 16 * A->bus + 256 * ec_app_mode())) * 16777619u;
+    return (int)(h & 0x7FFFFFFF);
+}
+
+/* CC value 0..127 onto K(k+1): the knob's own turns (locks, automation, the takeover as a turn), one detent at a
+ * time until it reaches the value; it picks up first (no jump: nothing moves until the controller passes the
+ * knob's value) */
+void ec_pn_midi_knob(int k, int value)
+{
+    static int sig = -1, caught[4], last[4];
+    const float g = (float)value / 127.0f;
+    const int s = ec_pn_knob_sig();
+    float f = ec_pn_knob_frac(k);
+    int i;
+    if (s != sig) {
+        sig = s;
+        memset(caught, 0, sizeof caught);
+        for (i = 0; i < 4; i++)
+            last[i] = -1;
+    }
+    if (f < 0)
+        return;
+    if (!caught[k]) {
+        const float lf = last[k] < 0 ? g : (float)last[k] / 127.0f;
+        last[k] = value;
+        if (fabsf(g - f) <= 1.5f / 127.0f || (lf - f) * (g - f) <= 0)
+            caught[k] = 1;
+        else
+            return;
+    }
+    last[k] = value;
+    for (i = 0; i < 400; i++) {
+        const int d = g > f ? 1 : -1;
+        float f2;
+        if (fabsf(g - f) <= 0.5f / 127.0f)
+            break;
+        UX->knob_ms[EC_E_K1 + k] = A->ms - 1000u;  /* (one detent a call: no acceleration) */
+        knob(EC_E_K1 + k, d);
+        f2 = ec_pn_knob_frac(k);
+        if (f2 < 0 || f2 == f || (d > 0 ? f2 >= g : f2 <= g))
+            break;
+        f = f2;
+    }
+    A->redraw = 1;
 }

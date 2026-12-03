@@ -43,7 +43,7 @@ static inline float sinpi(double ph)
 /* the E4 PITCH mod bus, +-12 st (SC: In.kr(pitchModBus).clip(-1, 1) * 12 in every mode's pitchRatio) */
 static inline float pitch_mod_st(const ec_track_t *t)
 {
-    return ec_clampf(t->mods[EC_MOD_PITCH], -1.f, 1.f) * 12.f;
+    return ec_clampf(t->mods[EC_MOD_PITCH], -1.f, 1.f) * 12.f + t->bend;   /* (0.6.105: + MIDI bend) */
 }
 
 static double pitch_ratio(const ec_track_t *t)

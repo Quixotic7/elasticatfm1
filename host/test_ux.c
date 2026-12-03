@@ -21,6 +21,7 @@
 #include "ec_palette.h"
 #include "ec_screens.h"
 #include "ec_projfile.h"
+#include "ec_midi.h"
 
 uint32_t fm1core_labels_epoch(void);
 const char *fm1core_label(int32_t which);
@@ -2476,6 +2477,146 @@ static void test_midi_settings(void)
     ec_pn_select_target(t0);
 }
 
+/* ------------------------------------------------------------------------------------------- 0.6.105 MIDI in --- */
+static void midi(uint32_t st, int d1, int d2)
+{
+    C->midi_in(((st >> 4) & 15u) | st << 8 | (uint32_t)d1 << 16 | (uint32_t)d2 << 24);
+    run(3);
+}
+static void test_midi_in(void)
+{
+    ec_ptrack_t *t1 = ec_project_track(&A->proj, 0), *t2 = ec_project_track(&A->proj, 1),
+                *t3 = ec_project_track(&A->proj, 2);
+    const ec_appset_t keep = A->pn.as;
+    float x = 0;
+    uint32_t pkt;
+    int i, outs = 0;
+    if (A->seq.playing)
+        press(FM1P_B_PLAY, 40);
+    to(EC_CAT_FILT);
+    ec_pn_select_target(0);
+    t1->v[EC_P_MACHINE] = EC_MACH_LOOP_TRIG;
+    t1->v[EC_P_KB_SCALE] = 2;                                 /* (MAJOR, root C) */
+    t1->v[EC_P_KB_ROOT] = 1;
+    t1->v[EC_P_MUTE] = 0;
+    t2->v[EC_P_MACHINE] = EC_MACH_GRID_SLICE;
+    t2->v[EC_P_SLICE_COUNT] = 16;
+    t3->v[EC_P_MACHINE] = EC_MACH_LOOP;
+    for (i = 0; i < 3; i++)
+        ec_seq_touch(&A->seq, i);
+    run(20);
+    /* I1: SEL TRK: any channel plays the selected track, snapped to its scale */
+    midi(0x94, 61, 100);
+    CHECK(A->seq.tr[0].kb_down == 1 && A->seq.tr[0].live_semis == 0, "SEL TRK: C#4 on ch 5 plays T1, snapped to C (%d, %g)",
+          A->seq.tr[0].kb_down, (double)A->seq.tr[0].live_semis);
+    midi(0x84, 61, 0);
+    CHECK(A->seq.tr[0].kb_down == 0 && ec_midi_held() == 0, "note off: let go");
+    /* I2 / I3: CH 1-6: each track on its MIDI IN; SLICE pads and LOOP keys from C3 */
+    A->pn.as.notes_in = EC_NOTES_CH;
+    midi(0x91, 50, 90);                                       /* T2, ch 2: D3 = the second white key */
+    midi(0x92, 48, 90);                                       /* T3, ch 3: C3 = loop key 1 */
+    CHECK((A->seq.tr[1].pads & 2u) && (A->seq.tr[2].live_keys & 1u) && A->seq.tr[0].kb_down == 0,
+          "CH 1-6: D3 on ch 2 = T2's pad 2, C3 on ch 3 = T3's loop key 1 (pads %x keys %x)", A->seq.tr[1].pads,
+          A->seq.tr[2].live_keys);
+    midi(0x91, 50, 0);                                        /* (velocity 0: off) */
+    midi(0x82, 48, 0);
+    CHECK(!A->seq.tr[1].pads && !A->seq.tr[2].live_keys, "velocity 0 / note off: the pad and the key go");
+    A->proj.midi.slices[1] = EC_MSL_16C;
+    midi(0x91, 49, 90);                                       /* 16 CHR: C#3 = slice 2 */
+    midi(0x91, 49, 0);
+    midi(0x91, 49, 90);
+    CHECK(A->seq.tr[1].pads == 2u, "MIDI SLICE 16 CHR: C#3 = pad 2 (%x)", A->seq.tr[1].pads);
+    midi(0xB1, 123, 0);                                       /* all notes off */
+    CHECK(!A->seq.tr[1].pads && ec_midi_held() == 0, "CC 123: every note on the channel goes");
+    A->proj.midi.slices[1] = EC_MSL_16W;
+    midi(0x9F, 64, 100);                                      /* CTRL CH: the selected track, whatever NOTES IN */
+    CHECK(A->seq.tr[0].kb_down == 1, "CTRL CH 16: T1 (the selected track)");
+    midi(0x8F, 64, 0);
+    /* I6, I10: VOL, PAN, AT, bend on a track's channel */
+    midi(0xB0, 7, 64);
+    midi(0xB0, 10, 127);
+    midi(0xD0, 127, 0);
+    midi(0xE0, 127, 127);
+    CHECK(t1->v[EC_P_AMP] == 64 && t1->v[EC_P_PAN] == 128 && ec_midi_at(0) == 1.0f && ec_midi_bend(0) > 1.9f &&
+              ec_midi_bend(1) == 0,
+          "ch 1: CC 7 VOL %g, CC 10 PAN %g, AT %g, bend %g st on T1 only", (double)t1->v[EC_P_AMP],
+          (double)t1->v[EC_P_PAN], (double)ec_midi_at(0), (double)ec_midi_bend(0));
+    midi(0xE0, 0, 64);
+    midi(0xD0, 0, 0);
+    t1->v[EC_P_AMP] = 100;
+    t1->v[EC_P_PAN] = 64;
+    /* I7: transport */
+    midi(0xBF, 115, 127);
+    CHECK(A->seq.playing, "CC 115: PLAY");
+    midi(0xBF, 115, 0);
+    midi(0xBF, 115, 127);
+    CHECK(!A->seq.playing, "CC 115 again: STOP");
+    midi(0xFA, 0, 0);
+    CHECK(A->seq.playing, "Start: PLAY");
+    midi(0xFC, 0, 0);
+    CHECK(!A->seq.playing, "Stop: STOP");
+    C->midi_in(0x4u | 0xF0u << 8 | 0x7Fu << 16 | 0x7Fu << 24);   /* MMC Play: F0 7F 7F 06 02 F7 */
+    C->midi_in(0x7u | 0x06u << 8 | 0x02u << 16 | 0xF7u << 24);
+    run(3);
+    CHECK(A->seq.playing, "MMC Play");
+    C->midi_in(0x4u | 0xF0u << 8 | 0x7Fu << 16 | 0x7Fu << 24);
+    C->midi_in(0x7u | 0x06u << 8 | 0x01u << 16 | 0xF7u << 24);
+    run(3);
+    CHECK(!A->seq.playing, "MMC Stop");
+    midi(0xBF, 116, 127);
+    CHECK(ec_liverec_on() || ec_liverec_armed(), "CC 116: REC");
+    midi(0xBF, 116, 127);
+    CHECK(!ec_liverec_on(), "CC 116 again: REC off");
+    if (A->seq.playing)
+        press(FM1P_B_PLAY, 40);
+    /* I11: mute / solo */
+    midi(0xBF, 50, 127);
+    CHECK(t1->v[EC_P_MUTE] > 0.5f, "CC 50: T1 muted");
+    midi(0xBF, 50, 0);
+    midi(0xBF, 57, 127);
+    CHECK(t1->v[EC_P_MUTE] < 0.5f && (A->ux.solo & 2u), "CC 50 off, CC 57: T2 solo");
+    midi(0xBF, 57, 0);
+    CHECK(!A->ux.solo, "CC 57 off: no solo");
+    /* I8: K1 from CC 70 picks up, then follows; K1-K4 go out on CTRL CH when the track changes */
+    {
+        const float f0 = ec_pn_knob_frac(0);
+        const int at = (int)(f0 * 127.0f + 0.5f);
+        midi(0xBF, 70, at < 64 ? 127 : 0);                    /* far from the knob: nothing (no jump) */
+        CHECK(fabsf(ec_pn_knob_frac(0) - f0) < 0.001f, "CC 70 far from K1's value: K1 stays (%g)", (double)f0);
+        midi(0xBF, 70, at);                                   /* at the knob: picked up */
+        midi(0xBF, 70, at < 64 ? 120 : 10);
+        CHECK(fabsf(ec_pn_knob_frac(0) - (at < 64 ? 120 : 10) / 127.0f) < 0.03f, "picked up: K1 follows to %g",
+              (double)ec_pn_knob_frac(0));
+    }
+    while (C->midi_out_take(&pkt))
+        ;
+    ec_pn_select_target(1);
+    run(60);
+    while (C->midi_out_take(&pkt))
+        outs += (pkt & 15u) == 0xBu && (pkt >> 8 & 0xFFu) == 0xBFu && (pkt >> 16 & 0x7Fu) >= 70 &&
+                (pkt >> 16 & 0x7Fu) <= 73;
+    CHECK(outs >= 1, "T2 selected: K1-K4 out on CTRL CH (%d CCs)", outs);
+    ec_pn_select_target(0);
+    /* I1: KEYBOARD's step entry takes a note */
+    A->pn.as.notes_in = EC_NOTES_SEL;
+    to(EC_MODE_KEYBOARD);
+    ec_pn_select_target(0);
+    t1->v[EC_P_KB_SCALE] = 1;
+    memset(&t1->steps[0], 0, sizeof t1->steps[0]);
+    ec_lp_target_to(1);
+    run(5);
+    midi(0x90, 64, 100);
+    midi(0x80, 64, 0);
+    CHECK(t1->steps[0].trig && ec_step_lock_get(&t1->steps[0], EC_P_NOTE, &x) && x == 4.0f &&
+              (!ec_as->advance || A->pn.target == 2),
+          "step entry: E4 on step 1 (NOTE %g), the target moves on (%d)", (double)x, A->pn.target);
+    ec_lp_target_to(0);
+    A->pn.as = keep;
+    t2->v[EC_P_MACHINE] = t3->v[EC_P_MACHINE] = EC_MACH_LOOP;
+    for (i = 0; i < 3; i++)
+        ec_seq_touch(&A->seq, i);
+}
+
 static void test_lanes(void)
 {
     ec_ptrack_t *tr = ec_project_track(&A->proj, 0);
@@ -2702,6 +2843,7 @@ int main(int argc, char **argv)
     test_overview();
     test_lanes();
     test_midi_settings();
+    test_midi_in();
     test_stems();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);

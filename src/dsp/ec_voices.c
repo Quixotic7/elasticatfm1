@@ -282,8 +282,8 @@ void ec_voices_process(ec_dsp_t *d, int track, float *L, float *R, int n)
         if (!v->used || v->track != track) continue;
         if (!t->has_smp) { voice_free(d, vi); continue; }
         /* E4: the track's PITCH mod (+-12 st), read every chunk like In.kr(pitchModBus) */
-        double pm = (v->pitched && t->mods[EC_MOD_PITCH] != 0.f)
-                        ? ec_midiratio(ec_clampf(t->mods[EC_MOD_PITCH], -1.f, 1.f) * 12.f) : 1.0;
+        double pm = (v->pitched && (t->mods[EC_MOD_PITCH] != 0.f || t->bend != 0.f))   /* (0.6.105: + bend) */
+                        ? ec_midiratio(ec_clampf(t->mods[EC_MOD_PITCH], -1.f, 1.f) * 12.f + t->bend) : 1.0;
         v->pmod = pm;
         double vrate = v->kind == 0 ? v->rate * pm : v->rate;
         double arate = fabs(vrate);

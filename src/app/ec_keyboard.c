@@ -34,14 +34,16 @@ static const int8_t SC[][12] = {{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, {0, 2, 4
                                 {0, 2, 3, 5, 7, 9, 11}, {0, 2, 4, 7, 9}, {0, 3, 5, 7, 10}, {0, 3, 5, 6, 7, 10},
                                 {0, 2, 4, 6, 8, 10}};
 static const uint8_t SCN[] = {12, 7, 7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 6, 6};
-static int scale_of(int *n, const int8_t **st)
+static int scale_of_v(const float *v, int *n, const int8_t **st)
 {
-    const int sc = clampi(iv(ec_app_params(A), EC_P_KB_SCALE), 1, (int)sizeof SCN) - 1;
+    const int sc = clampi(iv(v, EC_P_KB_SCALE), 1, (int)sizeof SCN) - 1;
     *n = SCN[sc];
     *st = SC[sc];
     return sc;
 }
-int ec_kb_root(void) { return A->bus ? 0 : clampi(iv(ec_app_params(A), EC_P_KB_ROOT), 1, 12) - 1; }
+static int scale_of(int *n, const int8_t **st) { return scale_of_v(ec_app_params(A), n, st); }
+static int root_v(const float *v) { return clampi(iv(v, EC_P_KB_ROOT), 1, 12) - 1; }
+int ec_kb_root(void) { return A->bus ? 0 : root_v(ec_app_params(A)); }
 /* 0.6.64: KEYBOARD on the STEP layer (B11) on a loop track: the black keys play the scale (grouped) */
 int ec_kb_step_notes(void)
 {
@@ -53,16 +55,34 @@ int ec_kb_scale_layout(void)
     return !A->bus && !ec_kb_slice_track() && iv(ec_app_params(A), EC_P_KB_LAYOUT) == 2;
 }
 /* the note semis is in the scale (CHROM: all) */
-int ec_kb_in_scale(int semis)
+static int in_scale_v(const float *v, int root, int semis)
 {
     const int8_t *st;
     int n, i, d;
-    scale_of(&n, &st);
-    d = ((semis - ec_kb_root()) % 12 + 12) % 12;
+    scale_of_v(v, &n, &st);
+    d = ((semis - root) % 12 + 12) % 12;
     for (i = 0; i < n; i++)
         if (st[i] == d)
             return 1;
     return 0;
+}
+int ec_kb_in_scale(int semis) { return in_scale_v(ec_app_params(A), ec_kb_root(), semis); }
+
+/* 0.6.105: a MIDI note on track t: its KEYBOARD scale's nearest note (as ec_kb_snap on the selected track) */
+int ec_kb_snap_track(int t, int semis)
+{
+    const float *v = ec_project_track(&A->proj, t)->v;
+    const int root = root_v(v);
+    int d;
+    if (in_scale_v(v, root, semis))
+        return semis;
+    for (d = 1; d < 12; d++) {
+        if (in_scale_v(v, root, semis - d))
+            return semis - d;
+        if (in_scale_v(v, root, semis + d))
+            return semis + d;
+    }
+    return semis;
 }
 /* 0.6.69 (owner): a scale on: a note outside it plays the nearest note in it (a tie: the lower) */
 int ec_kb_snap(int semis)
@@ -177,13 +197,15 @@ int ec_kb_chords(void)
 }
 static int g_chord_idx = -1;                       /* the step a chord being entered writes into (-1 none) */
 static int g_chord_adv;                            /* its advance, once every key is up */
+static int g_midi_held;                            /* 0.6.105: MIDI notes held in step entry (a chord with the keys) */
+static int held_keys(void) { return __builtin_popcount(P->kb_held) + g_midi_held; }
 
 /* one note on the target step: its trig, pitch (and slice, velocity) */
 static void enter_step(int semis, int slice, int vel)
 {
     ec_ptrack_t *tr = ec_project_track(&A->proj, A->track);
     const int len = ec_seq_pattern_steps(&A->seq, A->track);
-    const int chord = ec_kb_chords() && g_chord_idx >= 0 && __builtin_popcount(P->kb_held) > 1;
+    const int chord = ec_kb_chords() && g_chord_idx >= 0 && held_keys() > 1;
     const int idx = chord ? g_chord_idx : clampi(P->target, 1, len) - 1;
     ec_step_t *s = &tr->steps[idx];
     int adv = ec_as->advance != 0;
@@ -220,12 +242,25 @@ static void enter_step(int semis, int slice, int vel)
 static void chord_done(void)
 {
     const int len = ec_seq_pattern_steps(&A->seq, A->track);
-    if (g_chord_idx < 0 || P->kb_held)
+    if (g_chord_idx < 0 || held_keys())
         return;
     g_chord_idx = -1;
     if (g_chord_adv && P->target && len > 0) {
         ec_lp_target_to(P->target % len + 1);
         A->step_page = (P->target - 1) / 16;
+    }
+    A->redraw = 1;
+}
+
+/* 0.6.105: a MIDI note in KEYBOARD's step entry (the selected track, a target step, live REC off): as a key */
+void ec_kb_midi_entry(int down, int semis, int slice, int vel)
+{
+    if (down) {
+        g_midi_held++;
+        enter_step(semis, slice, vel);
+    } else if (g_midi_held > 0) {
+        g_midi_held--;
+        chord_done();
     }
     A->redraw = 1;
 }

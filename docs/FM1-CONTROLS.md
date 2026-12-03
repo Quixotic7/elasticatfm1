@@ -1399,6 +1399,21 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
 - 0.6.1 dropped the MODE POP-UP row; a 0.6.0 record still loads with all its other values. A record from before
   0.6.104 loads with the MIDI page's defaults.
 
+### MIDI in (0.6.105)
+
+- **Which tracks:** CTRL CH (default 16) plays and steers the selected track. NOTES IN SEL TRK: notes on any channel
+  play the selected track; CH 1-6: each track listens on its MIDI IN channel; OFF: only CTRL CH.
+- **Notes:** TRIG tracks play the note (C4 = the sample as it is), in the track's KEYBOARD scale; POLY plays chords.
+  SLICE tracks play slices and LOOP tracks loop positions from C3 up (MIDI SLICE: 16 / 32 keys, white or every key).
+  On the selected track a note is a key press: KEYBOARD's step entry writes it, REC records it.
+- **On a track's channel:** CC 7 volume, CC 10 pan, channel pressure (AT in the matrix), pitch bend (BEND RANGE),
+  CC 120 / 123 all notes off.
+- **On CTRL CH:** CC 115 PLAY / STOP, CC 116 REC, CC 117 CAPTURE (a REC take in CAPTURE mode), CC 70-73 = K1-K4 of
+  the page on screen (picked up: no jump), CC 50-55 mute T1-T6, CC 56-61 solo (64 or more = on / a press).
+  Start / Continue / Stop and MMC Play / Stop / Record work the transport.
+- After a controller has sent CC 70-73, K1-K4's values are sent back on CTRL CH whenever the page, mode or track
+  changes.
+
 ### LOOP SETUP's MIDI rows (0.6.104)
 
 LOOP SETUP (SHIFT + HOME) ends with the selected track's MIDI rows, saved in the project (older projects load with

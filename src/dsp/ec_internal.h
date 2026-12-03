@@ -412,6 +412,7 @@ typedef struct {
     ec_fx_t fx2;                 /* 0.6.1: the second insert */
     ec_mod_t mod;
     float  mods[EC_MOD_NDEST];   /* this chunk's mod sums (pitch cutoff res amp pan) */
+    float  bend;                 /* 0.6.105: MIDI pitch bend, semitones (ec_dsp_bend) */
     float  snd1, snd2;           /* send levels, Lag 0.02 */
     float  mix_l, mix_r;         /* post-mix peak follower (idle detector, Amplitude 0.01/0.3) */
     int32_t quiet;               /* samples the track has been silent and stopped */

@@ -40,8 +40,14 @@ static int iv(const float *v, int id) { return (int)floorf(v[id] + 0.5f); }
 int ec_liverec_on(void) { return P->lr_on; }
 int ec_liverec_armed(void) { return P->lr_on && (P->lr_wait || P->lr_ci); }
 
+static int g_mode_keep = -1;                       /* 0.6.105: CC 117's take: REC SETUP's mode, put back at the end */
+
 static void rec_off(const char *msg)
 {
+    if (g_mode_keep >= 0) {
+        RS->mode = (uint8_t)g_mode_keep;
+        g_mode_keep = -1;
+    }
     if (P->lr_ci && !A->seq.playing && ec_seq_counting_in(&A->seq))
         ec_seq_stop(&A->seq);                      /* (the count-in REC started is cancelled) */
     P->lr_on = P->lr_wait = P->lr_ci = 0;
@@ -517,4 +523,20 @@ void ec_rs_knob(int role, int det)
         for (; n > 0; n--)                         /* (a detent a step) */
             edit(P->rs_row, det);
     A->redraw = 1;
+}
+
+/* 0.6.105 (MIDI CC 117): REC as a CAPTURE take whatever REC SETUP's mode is (its mode comes back when the take ends);
+ * recording already: REC (it ends) */
+void ec_liverec_capture_take(void)
+{
+    P->rec_ms = A->ms;
+    if (!P->lr_on && RS->mode != EC_REC_CAPTURE) {
+        g_mode_keep = RS->mode;
+        RS->mode = EC_REC_CAPTURE;
+    }
+    ec_liverec_toggle();
+    if (!P->lr_on && g_mode_keep >= 0) {           /* (it didn't start) */
+        RS->mode = (uint8_t)g_mode_keep;
+        g_mode_keep = -1;
+    }
 }

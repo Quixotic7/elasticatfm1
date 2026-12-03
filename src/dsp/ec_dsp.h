@@ -442,6 +442,7 @@ void  ec_dsp_track_status(const ec_dsp_t *dsp, int track, ec_track_status_t *st)
 /* 0.5.0: the mod matrix's live controls on a track (aftertouch, mod wheel, expression; each 0..1, smoothed) and its
  * sources as of the last block (EC_MSRC_N values, the LFOs / ENV / VEL at their levels; 0 while no slot is live) */
 void  ec_dsp_mod_live(ec_dsp_t *dsp, int track, float at, float mw, float expr);
+void  ec_dsp_bend(ec_dsp_t *dsp, int track, float semis);   /* 0.6.105: MIDI pitch bend on the track's pitch */
 void  ec_dsp_mod_sources(const ec_dsp_t *dsp, int track, float *src);
 /* 0.6.0: the live grains (docs/UX-V2.md LOOP ENGINE "Live grains"). ec_dsp_grains fills out[] (room for
  * EC_GRAIN_VIEW_MAX) with the track's sounding grains as the last block left them and returns their count: the GRAIN

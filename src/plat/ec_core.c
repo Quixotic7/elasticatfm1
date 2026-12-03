@@ -58,6 +58,9 @@ static uint32_t g_ms;
 static uint32_t g_btn_prev, g_key_prev;
 static int32_t g_master_prev = -1;
 static ec_input_t g_in;
+#define MQ 256u                                 /* 0.6.105: the MIDI queues (c_midi_in) */
+static uint32_t g_min[MQ], g_mout[MQ];
+static uint32_t g_min_w, g_min_r, g_mout_w, g_mout_r;
 static uint8_t g_cc_mw, g_cc_expr;             /* 0.5.0: the last CC 1 / CC 11 */
 
 /* the FM-1's wiring (hal/fm1_input.h FM1_KEYMAP): key id (0..13 matrix button, 14 + n note key n) at (row, column);
@@ -398,6 +401,8 @@ static void c_init(int demo)
     g_master_prev = -1;
     memset(&g_in, 0, sizeof g_in);
     g_cc_mw = g_cc_expr = 0;
+    g_min_r = __atomic_load_n(&g_min_w, __ATOMIC_ACQUIRE);   /* 0.6.105: nothing from before the reset */
+    g_mout_r = g_mout_w;
     g_shut = 0;
     flash_load();
     ec_plat_labels_clear();
@@ -438,22 +443,50 @@ static void c_audio(int16_t *stereo, uint32_t frames)
     g_ain_cur_n = 0;
 }
 /* 0.5.0: USB-MIDI packets (cable 0: CIN | status << 8 | d1 << 16 | d2 << 24): CC 1 (mod wheel) and CC 11
- * (expression) on any channel feed the mod matrix's MW / EXPR; the rest is taken and ignored */
+ * (expression) on any channel feed the mod matrix's MW / EXPR. 0.6.105: every packet also goes into a queue the app
+ * reads at its tick (ec_plat_midi_pop: the host may call from another thread; one writer, one reader); the app's
+ * MIDI out (ec_plat_midi_send) waits in another for the host (midi_out_take) */
 static int c_midi_in(uint32_t pkt)
 {
     const uint32_t cin = pkt & 15u, st = (pkt >> 8) & 0xFFu, cc = (pkt >> 16) & 0x7Fu, val = (pkt >> 24) & 0x7Fu;
+    const uint32_t w = __atomic_load_n(&g_min_w, __ATOMIC_RELAXED);
     if (cin == 0xBu && (st & 0xF0u) == 0xB0u) {
         if (cc == 1)
             g_cc_mw = (uint8_t)val;
         else if (cc == 11)
             g_cc_expr = (uint8_t)val;
     }
+    if (w - __atomic_load_n(&g_min_r, __ATOMIC_ACQUIRE) < MQ) {   /* (full: dropped) */
+        g_min[w % MQ] = pkt;
+        __atomic_store_n(&g_min_w, w + 1u, __ATOMIC_RELEASE);
+    }
     return 1;
+}
+int ec_plat_midi_pop(uint32_t *pkt)
+{
+    const uint32_t r = __atomic_load_n(&g_min_r, __ATOMIC_RELAXED);
+    if (r == __atomic_load_n(&g_min_w, __ATOMIC_ACQUIRE))
+        return 0;
+    *pkt = g_min[r % MQ];
+    __atomic_store_n(&g_min_r, r + 1u, __ATOMIC_RELEASE);
+    return 1;
+}
+void ec_plat_midi_send(uint32_t pkt)
+{
+    const uint32_t w = __atomic_load_n(&g_mout_w, __ATOMIC_RELAXED);
+    if (w - __atomic_load_n(&g_mout_r, __ATOMIC_ACQUIRE) >= MQ)
+        return;
+    g_mout[w % MQ] = pkt;
+    __atomic_store_n(&g_mout_w, w + 1u, __ATOMIC_RELEASE);
 }
 static int c_midi_out_take(uint32_t *pkt)
 {
-    (void)pkt;
-    return 0;
+    const uint32_t r = __atomic_load_n(&g_mout_r, __ATOMIC_RELAXED);
+    if (!pkt || r == __atomic_load_n(&g_mout_w, __ATOMIC_ACQUIRE))
+        return 0;
+    *pkt = g_mout[r % MQ];
+    __atomic_store_n(&g_mout_r, r + 1u, __ATOMIC_RELEASE);
+    return 1;
 }
 static void c_dump(void) {}
 static void c_stats(uint32_t *shed, uint32_t *cpu_pct)

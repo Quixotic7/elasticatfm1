@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "ec_app.h"
+#include "ec_midi.h"
 #include "ec_layout.h"
 #include "ec_mtx.h"
 
@@ -414,7 +415,10 @@ void ec_mk_tick(void)
 {
     int t;
     for (t = 0; t < EC_NTRACK; t++)
-        ec_dsp_mod_live(A->dsp, t, t == A->track ? MK->at : 0.0f, MK->mw, MK->expr);
+    {                                              /* 0.6.105: + MIDI channel pressure */
+        const float k = t == A->track ? MK->at : 0.0f, m = ec_midi_at(t);
+        ec_dsp_mod_live(A->dsp, t, k > m ? k : m, MK->mw, MK->expr);
+    }
 }
 
 void ec_mk_labels(void)

@@ -1115,6 +1115,20 @@ An FX machine changes at any time (a short fade, no click).
 - LEDs: the white keys faint, the Cs dim; slice keys dim, the selected slice bright. F1 / F2 lit when the octave is
   below / above 0.
 
+### STEPS / LANES (HOME's three views, 0.6.102)
+
+- **SHIFT + B9 = STEPS, SHIFT + B10 = LANES**, or the same with **HOME held**, in LOOP ENGINE, TRIG and KEYBOARD.
+  STEPS is each view as above (the default); LANES shows **the six tracks' steps** in place of the view's body
+  (TRIG's step bars, KEYBOARD's keys, LOOP ENGINE's waveform). The header and the knob cells stay the view's own.
+- One choice for all three views, kept across restarts. While SHIFT or HOME is held the one that is on is lit.
+- A lane a track: its label (inverted = selected, blue = soloed), 16 steps (a trig tall, its locks a blue cap, a ghost
+  dim, an empty step a dash, past the track's length nothing), the playing step in the accent, the track's pages as dots
+  on the right. A muted or solo-silenced lane is dim. Playing, each lane shows its own playhead's page; stopped, the
+  selected track's shown page.
+- The keys and knobs work as in STEPS: the lanes only show.
+- In KEYBOARD's step entry (a target step), SHIFT + B9 / B10 stay the other advance (they are sharps); HOME held +
+  B9 / B10 switch there.
+
 ### FILE (FILE, first)
 
 - 0.6.11: **FILE opens while playing** (BROWSE, POOL, the SAMPLER; loads and previews too). Only the **EDITOR and

@@ -417,6 +417,8 @@ static int leds_pick(void)
         uint8_t l = EC_LED_OFF;
         if (i < n)
             l = modes[i] == cur && (pages[i] < 0 || pages[i] == A->page[EC_CAT_FILE]) ? EC_LED_LIT : EC_LED_DIM;
+        else if (P->btn == EC_B_HOME && (i == 8 || i == 9))   /* 0.6.102: B9 STEPS / B10 LANES, the one on lit */
+            l = (i == 9) == !!P->lanes ? EC_LED_LIT : EC_LED_DIM;
         ec_plat_led_upper(i, l);
     }
     return 1;
@@ -445,6 +447,10 @@ static void leds_black(void)
             l[3] = A->e5.memo_ok ? EC_LED_LIT : EC_LED_DIM;            /* recall (B4) */
             l[4] = EC_LED_LIT;                                         /* memorize (B5) */
             l[10] = ec_seq_fill_active(&A->seq) ? EC_LED_LIT : EC_LED_MID;   /* fill */
+            if (ec_pn_shift_lanes(mode)) {                             /* 0.6.102: STEPS (B9) / LANES (B10) */
+                l[8] = P->lanes ? EC_LED_DIM : EC_LED_LIT;
+                l[9] = P->lanes ? EC_LED_LIT : EC_LED_DIM;
+            }
         }
     } else if (!A->settings) {
         switch (mode) {
@@ -957,7 +963,8 @@ static void black_labels(void)
         int modes[8], pages[8];
         const int n = ec_pn_pick_list(P->btn, modes, pages, 8);
         for (i = 0; i < EC_NBKEY; i++)
-            L(EC_LBL_BLACK0 + i, i < n ? pick_name(modes[i], pages[i]) : "");
+            L(EC_LBL_BLACK0 + i, i < n ? pick_name(modes[i], pages[i])
+                                 : P->btn == EC_B_HOME && i == 8 ? "STEPS" : P->btn == EC_B_HOME && i == 9 ? "LANES" : "");
         return;
     }
     for (i = 0; i < EC_NBKEY; i++) {
@@ -971,6 +978,8 @@ static void black_labels(void)
             s = i == 10 ? "PURGE" : "";
         else if (A->fn && mode == EC_CAT_XFD)
             s = i == 0 ? "CLEAR A" : i == 1 ? "CLEAR B" : "";
+        else if (A->fn && (i == 8 || i == 9) && ec_pn_shift_lanes(mode))   /* 0.6.102 */
+            s = i == 8 ? "STEPS" : "LANES";
         else if (A->fn)
             s = SH[i];
         else if (A->settings)

@@ -777,6 +777,56 @@ void ec_scr_pages_panel(const ec_app_t *a)
     T2(EC_C_L15, ec_rate_label(iv(v, EC_P_RATE)), 62, 107, EC_AL_LEFT);
     R(EC_C_L3, 59, 97, 2, 23);
 }
+/* 0.6.102 (owner; docs/MIDI-LANES-PLAN.md V, the board's approved mockup): HOME's views with LANES on (SHIFT / HOME
+ * held + B10): under the header, one lane a track, 9 high and 10 apart from y 12 (clear of the cells' lane tabs at
+ * y 73): the label (inverted: the track
+ * selected; blue: soloed), 16 steps 6 apart in fours (a trig full height with its locks as a blue cap, a ghost dim, an
+ * empty step a dash at the foot, past LEN nothing), the playing step in the accent, the track's pages as dots on the
+ * right (the shown one bright). A muted or solo-silenced lane all dim. Playing, each lane is on its own playhead's
+ * page; stopped, on the selected track's shown page. The lanes only draw: the keys and knobs are the view's own. */
+void ec_scr_lanes(const ec_app_t *a)
+{
+    const int run = a->seq.playing || a->seq.paused;
+    int t;
+    for (t = 0; t < EC_NTRACK; t++) {
+        const ec_ptrack_t *tr = &a->proj.pat[a->proj.current].tr[t];
+        const int y = 12 + t * 10;
+        const int len = ec_seq_pattern_steps(&a->seq, t), pages = (len + 15) / 16;
+        const int play = run ? ec_seq_step(&a->seq, t) : -1;
+        const int solo = a->ux.solo >> t & 1u;
+        const int silent = tr->v[EC_P_MUTE] > 0.5f || (a->ux.solo && !solo);
+        const int on = silent ? EC_C_L5 : EC_C_L15, dash = EC_C_L3, head = silent ? EC_C_ACC_DIM : EC_C_ACC;
+        const int pg = clampi(play >= 0 ? play / 16 : a->step_page, 0, pages > 0 ? pages - 1 : 0);
+        char n[4];
+        int i;
+        snprintf(n, sizeof n, "T%d", t + 1);
+        if (t == a->track && !a->bus) {
+            R(on, 0, y, 11, 9);
+            T(EC_C_BG, n, 6, y + 2, EC_AL_CENTER);
+        } else
+            T(solo ? EC_C_SRC : silent ? EC_C_L5 : EC_C_L12, n, 6, y + 2, EC_AL_CENTER);
+        for (i = 0; i < 16; i++) {
+            const int idx = pg * 16 + i, x = 13 + i * 6 + i / 4;
+            const ec_step_t *s = &tr->steps[idx];
+            if (idx >= len)
+                continue;
+            if (s->trig || s->slices) {
+                R(idx == play ? head : ec_step_is_ghost(s, tr->v) ? EC_C_L5 : on, x, y + 1, 5, 8);
+                if (s->nlock)
+                    R(silent ? EC_C_L5 : EC_C_SRC, x, y + 1, 5, 2);
+            } else
+                R(idx == play ? head : dash, x, y + 7, 5, 2);
+        }
+        for (i = 0; i < pages; i++) {              /* up to 3 pages a column of dots; more: two columns of four */
+            const int c = i == pg ? on : EC_C_L3;
+            if (pages <= 3)
+                R(c, 115, y + 1 + i * 3, 3, 2);
+            else
+                R(c, 112 + i / 4 * 4, y + 1 + i % 4 * 2, 3, 1);
+        }
+    }
+}
+
 /* the step strip: this step page's trigs, ghosts, locks, the held step, the playhead; the pages under it */
 static void step_strip(const ec_app_t *a, int top, int bot, int pages_y);
 /* 0.6.57 (owner): KEYBOARD draws LOOP ENGINE's own strip (the playhead, ghosts, locks, the selection) */
@@ -864,6 +914,14 @@ static void src_screen(const ec_app_t *a, const ec_page_t *pg)
     title_of(a, pg, t, sizeof t);
     right_info(a, r, sizeof r);
     ec_scr_header_page(a, t, a->page[a->cat] + 1, r);
+    if (a->pn.lanes) {                             /* 0.6.102: LANES */
+        ec_scr_lanes(a);
+        if (a == &ec_app && ec_lp_b11_held() && !A_IS_BUS(a))
+            ec_scr_pages_panel(a);
+        else
+            cells(a, pg);
+        return;
+    }
     switch (pg->pic) {
     case EC_PIC_WAVE: fit(left, sizeof left, file_name(a), 20); break;
     case EC_PIC_WAVE_MACHINE: snprintf(left, sizeof left, "%s", ec_machine_name(mach)); break;
@@ -964,6 +1022,15 @@ static void generic_screen(const ec_app_t *a, const ec_page_t *pg)
         header(a, t, 1, r);
     else                                           /* 0.6.2: P1, P2 .. (lanes, INSERT's knob pages), else the page */
         ec_scr_header_page(a, t, a->page[a->cat] + 1, r);
+    if (a->pn.lanes && !a->settings && (a->cat == EC_CAT_TRIG || a->cat == EC_CAT_SRC)) {   /* 0.6.102: LANES (a bus
+                                                    * on LOOP ENGINE draws here) */
+        ec_scr_lanes(a);
+        if (a == &ec_app && ec_lp_b11_held() && !A_IS_BUS(a))
+            ec_scr_pages_panel(a);
+        else
+            cells(a, pg);
+        return;
+    }
     if (pg->pic == EC_PIC_MENV) {                 /* MOD ENV: the norns bars, the source's routes over them */
         ec_scr_e4(a, pg);
         env_bars(a, pg, pg->pic, 20, 75);

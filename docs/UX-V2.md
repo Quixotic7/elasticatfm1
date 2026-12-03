@@ -1815,3 +1815,19 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   the ring's end was under 128 KiB, the writer waited for a longer run and the render waited for the writer. A run that
   reaches the ring's end is now written as it is. test_stems' slow-host export is 48 steps with repeated stalls (it
   failed on 0.6.100).
+
+## 97. 0.6.102: step lanes (owner, 2026-12-03)
+
+- The first step of docs/MIDI-LANES-PLAN.md (cards V1-V5, approved as drawn on the "Elasticat MIDI + Step Lanes"
+  board): **SHIFT + B9 STEPS / B10 LANES**, or HOME held + B9 / B10, in LOOP ENGINE, TRIG and KEYBOARD. One choice for
+  the three (ec_pn.lanes), lit on B9 / B10 while SHIFT or HOME is held, kept in /data/ui.bin (in the old record's
+  padding: older files load as STEPS).
+- LANES (ec_scr_lanes) draws over the view's body only: six lanes 9 high, 10 apart from y 12 (the board's 11 would run
+  into the knob cells' lane tabs at y 73): the label (inverted selected, blue solo), 16 steps 6 apart in fours (a trig
+  8 high with a blue cap for locks, a ghost dim, an empty step a dash, past LEN blank), the playing step in the accent,
+  the pages as dots (up to 3 a column, more in two columns of four). Muted / solo-silenced lanes dim. Playing: each
+  lane on its playhead's page; stopped: the selected track's shown page. B11 held still shows the pages panel.
+- Input is unchanged. In KEYBOARD's step entry SHIFT + a sharp stays the other advance, so SHIFT + B9 / B10 do not
+  switch there (HOME held + B9 / B10 do).
+- test_ux test_lanes: SHIFT's labels and LEDs, SHIFT + B10 and HOME held + B9 / B10, the lanes drawn in TRIG,
+  KEYBOARD and LOOP ENGINE, LANES back after a reset.

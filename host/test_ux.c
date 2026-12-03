@@ -18,6 +18,8 @@
 #include "ec_gfx.h"
 #include "ec_mtx.h"
 #include "ec_scene.h"
+#include "ec_palette.h"
+#include "ec_screens.h"
 
 uint32_t fm1core_labels_epoch(void);
 const char *fm1core_label(int32_t which);
@@ -2383,6 +2385,67 @@ static void test_overview(void)
     ec_pn_select_target(0);
 }
 
+/* 0.6.102 (owner; docs/MIDI-LANES-PLAN.md V): SHIFT / HOME held + B9 STEPS / B10 LANES in HOME's three views (one
+ * choice for the three, lit while held); LANES draws the six tracks' steps under the header; kept over a restart */
+static void test_lanes(void)
+{
+    ec_ptrack_t *tr = ec_project_track(&A->proj, 0);
+    const uint8_t *cv;
+    int t;
+    if (A->seq.playing)
+        press(FM1P_B_PLAY, 40);
+    ec_pn_select_target(0);
+    tr->v[EC_P_MUTE] = 0;
+    tr->steps[0].trig = 1;
+    tr->steps[1].trig = 0;
+    tr->steps[1].slices = 0;
+    A->ux.solo = 0;
+    A->step_page = 0;
+    to(EC_CAT_TRIG);
+    A->pn.lanes = 0;
+    btn(FM1P_B_GLO, 1);
+    run(20);
+    CHECK(lbl(FM1CORE_LBL_BLACK0 + 9, "LANES") && led_key(1, bkey(9)) == EC_LED_LIT && led_key(1, bkey(10)) == EC_LED_DIM,
+          "TRIG, SHIFT held: B9 STEPS lit, B10 LANES dim (%s %d %d)", L(FM1CORE_LBL_BLACK0 + 9), led_key(1, bkey(9)),
+          led_key(1, bkey(10)));
+    tapkey(1, bkey(10), 40);
+    CHECK(A->pn.lanes && led_key(1, bkey(10)) == EC_LED_LIT, "SHIFT + B10: LANES, lit (%d)", led_key(1, bkey(10)));
+    btn(FM1P_B_GLO, 0);
+    run(20);
+    ec_screens_draw(A);
+    cv = ec_gfx_canvas();
+    CHECK(cv[13 * EC_GW + 1] == EC_C_L15 && cv[17 * EC_GW + 15] == EC_C_L15 && cv[19 * EC_GW + 21] == EC_C_L3 &&
+              cv[60 * EC_GW + 1] == EC_C_BG,
+          "TRIG drawn as lanes: T1's label inverted, its trig on W1, a dash on W2 (%d %d %d)", cv[13 * EC_GW + 1],
+          cv[17 * EC_GW + 15], cv[19 * EC_GW + 21]);
+    to(EC_MODE_KEYBOARD);
+    ec_screens_draw(A);
+    CHECK(ec_gfx_canvas()[17 * EC_GW + 15] == EC_C_L15, "KEYBOARD: the lanes too (one choice for the three)");
+    btn(FM1P_B_HOME, 1);
+    run(20);
+    tapkey(1, bkey(9), 40);
+    btn(FM1P_B_HOME, 0);
+    run(20);
+    CHECK(!A->pn.lanes && mode() == EC_MODE_KEYBOARD, "HOME held + B9: STEPS, KEYBOARD stays (mode %d)", mode());
+    btn(FM1P_B_HOME, 1);
+    run(20);
+    tapkey(1, bkey(10), 40);
+    btn(FM1P_B_HOME, 0);
+    run(20);
+    to(EC_CAT_SRC);
+    ec_screens_draw(A);
+    CHECK(A->pn.lanes && ec_gfx_canvas()[17 * EC_GW + 15] == EC_C_L15, "HOME held + B10: LANES; LOOP ENGINE drawn so");
+    run(1500);                                     /* (ui.bin: written half a second after the change) */
+    C->shutdown();
+    C->init(0);
+    A->pn.lanes = 0;
+    for (t = 0; t < 60 && !A->pn.lanes; t++)
+        run(100);
+    CHECK(A->pn.lanes, "a reset: LANES again");
+    A->pn.lanes = 0;
+    run(1500);
+}
+
 /* 0.6.98 (owner): PROJECTS B8 exports the pattern's stems: T1..T6, S1, S2, MIX, 24-bit WAVs in a folder of their own */
 static void test_stems(void)
 {
@@ -2541,6 +2604,7 @@ int main(int argc, char **argv)
     test_file_memory();
     test_qa094();
     test_overview();
+    test_lanes();
     test_stems();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);

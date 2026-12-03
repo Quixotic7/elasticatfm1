@@ -128,6 +128,7 @@ typedef struct {
     int target;                /* the target step 1..; 0 = live */
     int kb_bank;               /* the slice bank (10 a bank) */
     int kb_page;               /* 0.6.62: KEYBOARD's knob page (EC_KB_PAGES) */
+    int lanes;                 /* 0.6.102: HOME's views show the six step lanes (SHIFT / HOME held + B9 STEPS, B10 LANES) */
     int8_t kb_semis[32];       /* the note a key started (its release) */
     int8_t kb_voice[32];       /* 0.6.82: POLY TRIG: the voice slot a key past the first plays (0: the track's own) */
     int8_t kb_slice[32];       /* 0.6.81: slice tracks: the slice a key started (its release ends that one), 0 none */
@@ -197,6 +198,9 @@ void ec_pn_select_target(int i);              /* 0..5 tracks, 6 S1, 7 S2, 8 MST 
 int ec_pn_pick_list(int b, int *modes, int *pages, int max);   /* 0.6.15: a held button's modes on the black keys */
 void ec_pn_pick(int b, int key);              /* 0.6.15: black key 1.. picks one */
 int ec_pn_picking(void);                      /* 0.6.15: a mode button held past the quick click: the picker shows */
+/* 0.6.102: SHIFT + B9 / B10 set STEPS / LANES in this mode (LOOP ENGINE, TRIG, KEYBOARD; not KEYBOARD's step entry,
+ * where SHIFT + a sharp is the other advance) */
+int ec_pn_shift_lanes(int mode);
 const char *ec_pn_roles(int mode, int *cur);  /* the 11 black-key roles (the LEDs), the current page's key - 1 */
 /* ---- ec_header.c (0.6.1): the header's title line. Priority: a message (ec_app_message / ec_app_alert, for its time;
  * one older than the last key press gives way while a held key has text) > a held key's text > the screen's title.

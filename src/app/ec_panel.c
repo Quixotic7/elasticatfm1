@@ -95,6 +95,20 @@ int ec_app_popup(const ec_app_t *a)
 /* ------------------------------------------------------------------------------------------- init --- */
 int ec_pn_picking(void) { return P->btn >= 0 && !P->btn_used && !A->fn && A->ms - P->btn_ms >= EC_HDR_MS; }
 
+/* 0.6.102 (owner; docs/MIDI-LANES-PLAN.md V1): B9 STEPS / B10 LANES, one choice for HOME's three views */
+int ec_pn_shift_lanes(int mode)
+{
+    if (A->settings || (mode == EC_MODE_KEYBOARD && P->target && !ec_kb_slice_track()))
+        return 0;
+    return mode == EC_CAT_SRC || mode == EC_CAT_TRIG || mode == EC_MODE_KEYBOARD;
+}
+
+static void set_lanes(int on)
+{
+    P->lanes = on;
+    A->redraw = 1;
+}
+
 void ec_pn_init(void)
 {
     int i;
@@ -964,7 +978,10 @@ static void black_down(int k, int key, int vel)
     A->key_role[k] = R_SWALLOW;
     if (P->btn >= 0 && !A->fn) {                   /* 0.6.15: a mode button held: the black keys pick its mode */
         P->btn_used = 1;
-        ec_pn_pick(P->btn, key);
+        if (mb_of(P->btn) == EC_MB_HOME && (key == 9 || key == 10))   /* 0.6.102: HOME held + B9 / B10 */
+            set_lanes(key == 10);
+        else
+            ec_pn_pick(P->btn, key);
         return;
     }
     if (ec_e5_upper(key - 1, 1) || P->as_open || UX->f3)
@@ -984,6 +1001,10 @@ static void black_down(int k, int key, int vel)
         if (mode == EC_MODE_KEYBOARD && P->target && !ec_kb_slice_track()) {  /* a sharp: the other advance */
             ec_kb_key(k, 1, vel);
             A->key_role[k] = R_KB;
+            return;
+        }
+        if ((key == 9 || key == 10) && ec_pn_shift_lanes(mode)) {   /* 0.6.102: SHIFT + B9 STEPS / B10 LANES */
+            set_lanes(key == 10);
             return;
         }
         shift_black(key, 1);

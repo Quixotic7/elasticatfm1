@@ -224,6 +224,7 @@ typedef struct {
     uint8_t step_page;
     int8_t last[EC_NMB];
     uint8_t page[EC_NCAT];
+    uint8_t lanes;                                 /* 0.6.102: in the old record's padding (zero there: STEPS) */
 } ec_uist_t;
 
 static ec_fsreq_t u_req;
@@ -261,6 +262,7 @@ static void ui_snap(ec_uist_t *u)
         u->last[i] = (int8_t)P->last[i];
     for (i = 0; i < EC_NCAT; i++)
         u->page[i] = (uint8_t)clampi(A->page[i], 0, 255);
+    u->lanes = (uint8_t)(P->lanes != 0);
 }
 
 static void ui_apply(const ec_uist_t *u)
@@ -288,6 +290,7 @@ static void ui_apply(const ec_uist_t *u)
     P->oct = clampi(u->oct, -3, 3);
     P->kb_page = clampi(u->kb_page, 0, ec_kb_pages() - 1);
     A->step_page = clampi(u->step_page, 0, 7);     /* (ec_app_tick keeps it inside the track's length) */
+    P->lanes = u->lanes != 0;
     A->redraw = 1;
 }
 

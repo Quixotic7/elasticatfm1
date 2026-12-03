@@ -777,48 +777,79 @@ void ec_scr_pages_panel(const ec_app_t *a)
     T2(EC_C_L15, ec_rate_label(iv(v, EC_P_RATE)), 62, 107, EC_AL_LEFT);
     R(EC_C_L3, 59, 97, 2, 23);
 }
-/* 0.6.102 (owner; docs/MIDI-LANES-PLAN.md V, the board's approved mockup): HOME's views with LANES on (SHIFT / HOME
- * held + B10): under the header, one lane a track, 9 high and 10 apart from y 12 (clear of the cells' lane tabs at
- * y 73): the label (inverted: the track
- * selected; blue: soloed), 16 steps 6 apart in fours (a trig full height with its locks as a blue cap, a ghost dim, an
- * empty step a dash at the foot, past LEN nothing), the playing step in the accent, the track's pages as dots on the
- * right (the shown one bright). A muted or solo-silenced lane all dim. Playing, each lane is on its own playhead's
- * page; stopped, on the selected track's shown page. The lanes only draw: the keys and knobs are the view's own. */
-void ec_scr_lanes(const ec_app_t *a)
+/* 0.6.102 (owner; docs/MIDI-LANES-PLAN.md V): HOME's views with LANES on (SHIFT / HOME held + B10): under the header,
+ * one lane a track, 10 apart from y 11 (clear of the cells' lane tabs at y 73): the label (inverted: the track
+ * selected; blue: soloed), then the track's 16 steps drawn as the view's own strip draws them (0.6.103, owner): a cap
+ * row (the playhead, the selection, TRIG's held step), the steps (a trig a block, TRIG's ghosts dim, an empty step a
+ * floor, past LEN a dot), the lock row under them (TRIG: a mark; LOOP ENGINE / KEYBOARD: the locked loop's place).
+ * LOOP ENGINE / KEYBOARD draw the selected track's lane in the layer's colour (tint), as their strip; the other lanes
+ * as on the STEP layer. The selected track's lane is on its shown page (ALGO / the selection move it, as in STEPS);
+ * another lane, playing, on its playhead's page, else on that page too. A muted or solo-silenced lane dim. The
+ * track's pages as dots on the right. The lanes only draw: the keys and knobs are the view's own. */
+void ec_scr_lanes(const ec_app_t *a, int loop, int range, int tint)
 {
     const int run = a->seq.playing || a->seq.paused;
+    const int me = a == &ec_app;
+    const int hs = loop ? -1 : ec_app_held_step(a);
+    const int caps = me && (loop || ec_lp_sel_mode());
     int t;
     for (t = 0; t < EC_NTRACK; t++) {
         const ec_ptrack_t *tr = &a->proj.pat[a->proj.current].tr[t];
-        const int y = 12 + t * 10;
+        const int y = 11 + t * 10;
         const int len = ec_seq_pattern_steps(&a->seq, t), pages = (len + 15) / 16;
         const int play = run ? ec_seq_step(&a->seq, t) : -1;
+        const int cur = t == a->track && !a->bus;
         const int solo = a->ux.solo >> t & 1u;
         const int silent = tr->v[EC_P_MUTE] > 0.5f || (a->ux.solo && !solo);
-        const int on = silent ? EC_C_L5 : EC_C_L15, dash = EC_C_L3, head = silent ? EC_C_ACC_DIM : EC_C_ACC;
-        const int pg = clampi(play >= 0 ? play / 16 : a->step_page, 0, pages > 0 ? pages - 1 : 0);
+        const int tn = cur && loop ? tint : -1;
+        const int pg = clampi(cur || play < 0 ? a->step_page : play / 16, 0, pages > 0 ? pages - 1 : 0);
+        int blk = tn >= 0 ? tn : EC_C_L12, ghost = EC_C_L5, fa = tn >= 0 ? tn : EC_C_L5, fb = tn >= 0 ? tn : EC_C_L3;
+        int head = tn >= 0 ? tn : EC_C_ACC;
         char n[4];
         int i;
+        if (silent) {
+            blk = EC_C_L5;
+            ghost = fa = fb = EC_C_L3;
+            head = EC_C_ACC_DIM;
+        }
         snprintf(n, sizeof n, "T%d", t + 1);
-        if (t == a->track && !a->bus) {
-            R(on, 0, y, 11, 9);
+        if (cur) {
+            R(silent ? EC_C_L5 : EC_C_L15, 0, y, 11, 9);
             T(EC_C_BG, n, 6, y + 2, EC_AL_CENTER);
         } else
             T(solo ? EC_C_SRC : silent ? EC_C_L5 : EC_C_L12, n, 6, y + 2, EC_AL_CENTER);
         for (i = 0; i < 16; i++) {
             const int idx = pg * 16 + i, x = 13 + i * 6 + i / 4;
             const ec_step_t *s = &tr->steps[idx];
-            if (idx >= len)
+            const int on = s->trig || s->slices, held = cur && idx == hs, sel = cur && caps && ec_lp_is_sel(idx);
+            float lo, hi;
+            if (idx >= len) {                      /* past LEN: a dot (as the strip) */
+                R(EC_C_L3, x + 1, y + 6, 2, 2);
                 continue;
-            if (s->trig || s->slices) {
-                R(idx == play ? head : ec_step_is_ghost(s, tr->v) ? EC_C_L5 : on, x, y + 1, 5, 8);
-                if (s->nlock)
-                    R(silent ? EC_C_L5 : EC_C_SRC, x, y + 1, 5, 2);
-            } else
-                R(idx == play ? head : dash, x, y + 7, 5, 2);
+            }
+            if (on)
+                R(held ? EC_C_L15 : !loop && ec_step_is_ghost(s, tr->v) ? ghost : blk, x, y + 3, 5, 5);
+            else
+                R(held ? EC_C_L15 : i % 4 == 0 ? fa : fb, x, y + 6, 5, 2);
+            if (sel) {                             /* selected: a white cap (TRIG: an empty one's floor white too) */
+                R(EC_C_L15, x, y, 5, 2);
+                if (!on && !loop)
+                    R(EC_C_L15, x, y + 6, 5, 2);
+            }
+            if (held)
+                R(EC_C_L15, x, y, 5, 2);
+            if (idx == play)
+                R(head, x, y, 5, 2);
+            if (loop && lock_pair(s, range, &lo, &hi)) {   /* the locked loop, placed in the cell */
+                int l = (int)floorf(lo / 128.0f * 5.0f), r = (int)ceilf(hi / 128.0f * 5.0f);
+                l = clampi(l, 0, 3);
+                r = clampi(r, l + 2, 5);
+                R(EC_C_LOCK, x + l, y + 8, r - l, 1);
+            } else if (!loop && on && s->nlock)
+                R(EC_C_LOCK, x + 1, y + 8, 3, 1);
         }
         for (i = 0; i < pages; i++) {              /* up to 3 pages a column of dots; more: two columns of four */
-            const int c = i == pg ? on : EC_C_L3;
+            const int c = i == pg ? (silent ? EC_C_L5 : EC_C_L15) : EC_C_L3;
             if (pages <= 3)
                 R(c, 115, y + 1 + i * 3, 3, 2);
             else
@@ -914,8 +945,9 @@ static void src_screen(const ec_app_t *a, const ec_page_t *pg)
     title_of(a, pg, t, sizeof t);
     right_info(a, r, sizeof r);
     ec_scr_header_page(a, t, a->page[a->cat] + 1, r);
-    if (a->pn.lanes) {                             /* 0.6.102: LANES */
-        ec_scr_lanes(a);
+    if (a->pn.lanes) {                             /* 0.6.102: LANES (0.6.103: in the strip's own colours) */
+        ec_scr_lanes(a, 1, pg->pic == EC_PIC_WAVE_RANGE,
+                     a != &ec_app ? -1 : ec_lp_step_layer() ? EC_C_SPECIAL : ec_lp_first() >= 0 ? EC_C_ALERT : EC_C_SRC);
         if (a == &ec_app && ec_lp_b11_held() && !A_IS_BUS(a))
             ec_scr_pages_panel(a);
         else
@@ -1024,7 +1056,7 @@ static void generic_screen(const ec_app_t *a, const ec_page_t *pg)
         ec_scr_header_page(a, t, a->page[a->cat] + 1, r);
     if (a->pn.lanes && !a->settings && (a->cat == EC_CAT_TRIG || a->cat == EC_CAT_SRC)) {   /* 0.6.102: LANES (a bus
                                                     * on LOOP ENGINE draws here) */
-        ec_scr_lanes(a);
+        ec_scr_lanes(a, a->cat == EC_CAT_SRC, 0, -1);
         if (a == &ec_app && ec_lp_b11_held() && !A_IS_BUS(a))
             ec_scr_pages_panel(a);
         else

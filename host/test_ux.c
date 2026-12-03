@@ -2414,13 +2414,20 @@ static void test_lanes(void)
     run(20);
     ec_screens_draw(A);
     cv = ec_gfx_canvas();
-    CHECK(cv[13 * EC_GW + 1] == EC_C_L15 && cv[17 * EC_GW + 15] == EC_C_L15 && cv[19 * EC_GW + 21] == EC_C_L3 &&
+    CHECK(cv[13 * EC_GW + 1] == EC_C_L15 && cv[16 * EC_GW + 15] == EC_C_L12 && cv[18 * EC_GW + 21] == EC_C_L3 &&
               cv[60 * EC_GW + 1] == EC_C_BG,
-          "TRIG drawn as lanes: T1's label inverted, its trig on W1, a dash on W2 (%d %d %d)", cv[13 * EC_GW + 1],
-          cv[17 * EC_GW + 15], cv[19 * EC_GW + 21]);
+          "TRIG drawn as lanes, in the strip's colours: T1's label inverted, its trig on W1, a floor on W2 (%d %d %d)",
+          cv[13 * EC_GW + 1], cv[16 * EC_GW + 15], cv[18 * EC_GW + 21]);
+    turn(FM1P_E_ALGO, -20);
+    turn(FM1P_E_ALGO, 2);                          /* 0.6.103 (owner): ALGO's selection shows in the lanes */
+    run(20);
+    ec_screens_draw(A);
+    CHECK(ec_lp_is_sel(1) && ec_gfx_canvas()[11 * EC_GW + 21] == EC_C_L15 && ec_gfx_canvas()[11 * EC_GW + 15] == EC_C_BG,
+          "ALGO selects step 2: its white cap in T1's lane (%d)", ec_gfx_canvas()[11 * EC_GW + 21]);
+    turn(FM1P_E_ALGO, -20);
     to(EC_MODE_KEYBOARD);
     ec_screens_draw(A);
-    CHECK(ec_gfx_canvas()[17 * EC_GW + 15] == EC_C_L15, "KEYBOARD: the lanes too (one choice for the three)");
+    CHECK(ec_gfx_canvas()[16 * EC_GW + 15] != EC_C_BG, "KEYBOARD: the lanes too (one choice for the three)");
     btn(FM1P_B_HOME, 1);
     run(20);
     tapkey(1, bkey(9), 40);
@@ -2434,7 +2441,7 @@ static void test_lanes(void)
     run(20);
     to(EC_CAT_SRC);
     ec_screens_draw(A);
-    CHECK(A->pn.lanes && ec_gfx_canvas()[17 * EC_GW + 15] == EC_C_L15, "HOME held + B10: LANES; LOOP ENGINE drawn so");
+    CHECK(A->pn.lanes && ec_gfx_canvas()[16 * EC_GW + 15] != EC_C_BG, "HOME held + B10: LANES; LOOP ENGINE drawn so");
     run(1500);                                     /* (ui.bin: written half a second after the change) */
     C->shutdown();
     C->init(0);

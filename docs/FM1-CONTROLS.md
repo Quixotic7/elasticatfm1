@@ -1121,10 +1121,12 @@ An FX machine changes at any time (a short fade, no click).
   STEPS is each view as above (the default); LANES shows **the six tracks' steps** in place of the view's body
   (TRIG's step bars, KEYBOARD's keys, LOOP ENGINE's waveform). The header and the knob cells stay the view's own.
 - One choice for all three views, kept across restarts. While SHIFT or HOME is held the one that is on is lit.
-- A lane a track: its label (inverted = selected, blue = soloed), 16 steps (a trig tall, its locks a blue cap, a ghost
-  dim, an empty step a dash, past the track's length nothing), the playing step in the accent, the track's pages as dots
-  on the right. A muted or solo-silenced lane is dim. Playing, each lane shows its own playhead's page; stopped, the
-  selected track's shown page.
+- A lane a track: its label (inverted = selected, blue = soloed), then its 16 steps drawn as the view's own step strip
+  draws them (0.6.103): the playhead and the selected steps (ALGO, B11) as caps above, trigs as blocks, empty steps as
+  floors, past the length a dot, locks as marks under the steps. In LOOP ENGINE and KEYBOARD the selected track's lane
+  is in the layer's colour, as their strip. The selected track's lane is on its shown page (as in STEPS); another
+  lane, playing, on its playhead's page. A muted or solo-silenced lane is dim. The track's pages are dots on the
+  right.
 - The keys and knobs work as in STEPS: the lanes only show.
 - In KEYBOARD's step entry (a target step), SHIFT + B9 / B10 stay the other advance (they are sharps); HOME held +
   B9 / B10 switch there.

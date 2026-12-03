@@ -182,7 +182,7 @@ static void keyboard_screen(const ec_app_t *a)
     snprintf(pgs, sizeof pgs, "%d", a->pn.kb_bank + 1);
     ec_scr_header(a, ec_mode_name(EC_MODE_KEYBOARD), slice ? a->pn.kb_bank + 1 : 0, ec_machine_name(m));
     if (a->pn.lanes) {                             /* 0.6.102: LANES (the keys play as ever) */
-        ec_scr_lanes(a);
+        ec_scr_lanes(a, 1, 0, tint);
         ec_app_page(a, &pg);
         if (a == &ec_app && ec_lp_b11_held() && !a->bus)
             ec_scr_pages_panel(a);

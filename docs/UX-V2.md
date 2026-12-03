@@ -1831,3 +1831,15 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   switch there (HOME held + B9 / B10 do).
 - test_ux test_lanes: SHIFT's labels and LEDs, SHIFT + B10 and HOME held + B9 / B10, the lanes drawn in TRIG,
   KEYBOARD and LOOP ENGINE, LANES back after a reset.
+
+## 98. 0.6.103: lanes drawn as the step strip (owner, 2026-12-03)
+
+- The owner on 0.6.102: ALGO's selection did not show in the lanes, and the blue caps (locks) said nothing. Each lane
+  is now the view's own strip in small: a cap row (the playhead in the accent, the selected steps white, TRIG's held
+  step), the steps (a trig a 5-high block in L12, TRIG's ghosts dim, an empty step a floor, every fourth brighter, past
+  LEN a dot), the lock row under them (TRIG: a LOCK mark; LOOP ENGINE / KEYBOARD: the locked loop placed in the cell).
+  LOOP ENGINE and KEYBOARD draw the selected track's lane in the layer's colour (blue LIVE, red steps selected,
+  yellow STEP layer), as their strip; the other lanes as on the STEP layer.
+- Lanes are 10 apart from y 11 (cap 2, gap 1, block 5, lock 1). The selected track's lane is always on its shown page
+  (ALGO and the selection move it, as in STEPS); another lane, playing, follows its playhead's page.
+- test_lanes: the strip's colours; ALGO selecting step 2 draws its white cap in T1's lane.

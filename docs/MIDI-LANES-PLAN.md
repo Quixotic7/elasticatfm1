@@ -77,7 +77,7 @@ the cards; build only what is approved.
    followed clock, else 24 ppqn from the playhead and free-running while stopped).
 5. Notes out: O2, O3, O4; then I5 / O5. Built in 0.6.108 (src/app/ec_mout.c + the sequencer's note sink; program
    change on CTRL CH both ways).
-6. Later: O6.
+6. Later: O6. Built in 0.6.109 (K1-K4 turns on the track's MIDI OUT channel; learned CC first, else the chart).
 Each step: code, a focused test_ux check, a UX-V2 section, a release.
 
 ## Answers (owner, 2026-12-03)

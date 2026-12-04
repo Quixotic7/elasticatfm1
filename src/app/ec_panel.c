@@ -1529,6 +1529,8 @@ void ec_pn_tick(const void *vin)
         if (P->learn_on && r >= EC_E_K1 && r <= EC_E_K1 + 3)
             ec_midi_knob_turned(r - EC_E_K1);      /* 0.6.106: MIDI LEARN's knob */
         knob(r, d);
+        if (r >= EC_E_K1 && r <= EC_E_K1 + 3)
+            ec_mout_knob(r - EC_E_K1);             /* 0.6.109 O6: its CC out */
         A->redraw = 1;
     }
     for (b = 0; b < EC_NB; b++)

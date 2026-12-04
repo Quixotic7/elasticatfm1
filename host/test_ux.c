@@ -2489,6 +2489,7 @@ static double g_ck_next;                           /* the fed clock's next tick 
 static uint64_t g_ck_frames;                       /* frames rendered */
 static int g_ck_out_f8, g_ck_out_fa, g_ck_out_fb, g_ck_out_fc, g_ck_out_spp;
 static int g_mo_on, g_mo_off, g_mo_note = -1, g_mo_vel, g_mo_pc = -1, g_mo_thru;   /* 0.6.108: on MIDI ch 3 */
+static int g_mo_ccn, g_mo_cc = -1, g_mo_ccv = -1;   /* 0.6.109 */
 static void ck_take(void)
 {
     uint32_t pkt;
@@ -2502,6 +2503,11 @@ static void ck_take(void)
         g_mo_off += st == 0x82 || (st == 0x92 && d2 == 0);
         if (st == 0xCF)
             g_mo_pc = (int)d1;
+        if (st == 0xB2) {
+            g_mo_ccn++;
+            g_mo_cc = (int)d1;
+            g_mo_ccv = (int)d2;
+        }
         g_mo_thru += (st == 0x94 || st == 0x84) && d1 == 50;
         g_ck_out_f8 += st == 0xF8;
         g_ck_out_fa += st == 0xFA;
@@ -2616,6 +2622,7 @@ static void test_midi_clock(void)
 }
 
 /* 0.6.108: MIDI out (O2 the trigs, O3 live keys, O4 THRU, I5 / O5 program change) */
+static int abs_i(int x) { return x < 0 ? -x : x; }
 static void test_midi_out(void)
 {
     ec_ptrack_t *t1 = ec_project_track(&A->proj, 0);
@@ -2698,6 +2705,26 @@ static void test_midi_out(void)
     ec_pn_play(0);
     ck_run(20, 0);
     CHECK(g_mo_on == 0, "MIDI OUT OFF: nothing sent (%d)", g_mo_on);
+    /* 0.6.109 O6: K1 turned on a track param sends its CC on the track's channel, over the param's range */
+    to(EC_CAT_FILT);
+    ec_pn_select_target(0);
+    ck_run(30, 0);
+    g_mo_ccn = 0;
+    turn(FM1P_E_K1, 3);
+    ck_run(30, 0);
+    CHECK(g_mo_ccn == 0, "MIDI OUT OFF: no CC (%d)", g_mo_ccn);
+    A->proj.midi.out_ch[0] = 3;
+    turn(FM1P_E_K1, 3);
+    ck_run(30, 0);
+    {
+        const int id = ec_pn_knob_param(0);
+        const ec_param_def_t *d = &EC_PARAMS[id >= 0 ? id : 0];
+        const int want = id == EC_P_AMP ? 7 : id == EC_P_PAN ? 10 : -2;
+        const int val = (int)lroundf((t1->v[id >= 0 ? id : 0] - d->min) / (d->max - d->min) * 127.0f);
+        CHECK(id >= 0 && g_mo_ccn >= 1 && (g_mo_cc == want || ec_midi_chart(0, g_mo_cc) == id),
+              "K1 (%s) turned: CC %d out on ch 3 (%d sent)", id >= 0 ? EC_PARAMS[id].label : "-", g_mo_cc, g_mo_ccn);
+        CHECK(abs_i(g_mo_ccv - val) <= 1, "its value %d (the param's %d)", g_mo_ccv, val);
+    }
     memcpy(t1, &keep_t1, sizeof keep_t1);
     ec_seq_touch(&A->seq, 0);
     A->proj.midi = keep_m;

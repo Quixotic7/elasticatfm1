@@ -28,5 +28,6 @@ void ec_mout_key(int k, int t, int kind, int value, float vel);   /* panel key k
 void ec_mout_key_up(int k);
 void ec_mout_pc_in(int idx);        /* a program change in asked for pattern idx (not sent back out) */
 void ec_mout_tick(void);
+void ec_mout_knob(int k);           /* 0.6.109: K(k+1) turned by hand: its param's CC out on the track's channel */
 
 #endif

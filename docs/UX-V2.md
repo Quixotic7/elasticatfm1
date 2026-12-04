@@ -1956,3 +1956,13 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   change asked for is not sent back).
 - test_ux test_midi_out: PC 2 in (and not echoed), a pattern change out, THRU, T1's trig on ch 3 (G4 velocity 64, off
   after LEN), muted still sending, a long LEN cut by the stop, a loop key on / off, MIDI OUT OFF sending nothing.
+
+## 104. 0.6.109: knob turns out as CCs (owner, 2026-12-03)
+
+- Step 6 (O6). K1-K4 turned by hand on a track param send its CC on the selected track's MIDI OUT channel (LOOP
+  SETUP; OFF = nothing): a learned CC for that param first, else CC 7 VOLUME / 10 PAN, else the chart's (the same
+  numbers MIDI in takes, WARP 22-28 and the inserts by the track's modes), the value over the param's whole range as a
+  CC coming in sets it (an INSERT 2 P1..P8 over its mapped param's range). One CC per value change (the same value is
+  not sent twice). Not sent: turns while a step is held (a lock), CC 70-73 turning the knobs, MIDI in, automation and
+  modulation.
+- test_ux: K1 on FILTER with MIDI OUT OFF sends nothing; on ch 3 it sends its param's CC with the param's value.

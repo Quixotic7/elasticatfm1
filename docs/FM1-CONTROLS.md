@@ -1439,6 +1439,9 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
 - **Program change:** PROG CHG IN: program 1-64 on CTRL CH picks pattern A1-D16 (as the pattern keys: on the launch
   quantize, at once when stopped). OUT: a pattern change sends its program on CTRL CH.
 - **THRU:** notes, controllers, bend and pressure coming in go out unchanged.
+- **Knobs (0.6.109):** turning K1-K4 on a track param sends that param's CC (a learned CC first, else the chart
+  below) on the track's MIDI OUT channel, over the param's whole range, so a DAW can record your moves. Turns while a
+  step is held (locks) are not sent.
 
 ### The CC chart (0.6.106)
 
@@ -1464,7 +1467,7 @@ the defaults):
 | Row | Choices |
 |---|---|
 | MIDI IN | OFF / 1-16 (default T1 = 1 .. T6 = 6) |
-| MIDI OUT | OFF (default) / 1-16: the track's trigs and its keys go out as notes on this channel (0.6.108) |
+| MIDI OUT | OFF (default) / 1-16: the track's trigs and its keys go out as notes on this channel (0.6.108), K1-K4 turns as CCs (0.6.109) |
 | MIDI SLICE | 16 WHT (default) / 32 WHT / 16 CHR / 32 CHR: SLICE and LOOP tracks, the keys from C3 up that play slices or loop positions (WHT white keys only, CHR every key) |
 
 

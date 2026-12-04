@@ -1937,3 +1937,22 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   the ticks after 4 s, a change to 130 followed and locked, the clock gone = 120 again, SPP 6 + Continue from beat
   1.5, INT ignoring ticks, clock out's Start / 49 ticks / Stop / 48 ticks a second stopped, and AUTO forwarding every
   tick.
+
+## 103. 0.6.108: MIDI out: track notes, live keys, THRU, program change (owner, 2026-12-03)
+
+- Step 5 (O2-O5, I5). A track with a MIDI OUT channel (LOOP SETUP) sends its trigs as notes as they fire (the
+  sequencer's new note sink, inside the audio call): LOOP / TRIG the step's NOTE from C4 (each note of a POLY TRIG
+  chord), the step's VEL (1..127), a note off after its LEN (a stop sends the offs still due at once; the same note
+  again sends its off first); ratchets send each hit; trig conditions as heard; ghost trigs nothing. SLICE / RAZOR
+  tracks send each slice fired as the key MIDI IN takes for it (MIDI SLICE from C3; a slice muted in the slice program
+  nothing). Q4: the track keeps its sound; a muted track still sends.
+- The notes from the audio call go out through their own queue (ec_plat_midi_send_rt; the host's midi_out_take
+  takes those first), so the tick and the audio call never write one queue.
+- O3: a loop key / pad in LOOP ENGINE and a KEYBOARD key on the selected track go out on its MIDI OUT channel while
+  held (the off with the key, whatever changed meanwhile). Notes played from MIDI IN are not echoed (THRU does that).
+- O4 THRU: channel messages (notes, CCs, program change, pressure, bend) go back out unchanged.
+- I5 / O5 PROG CHG (CTRL CH): IN, a program change 0-63 queues that pattern as the pattern keys do (the launch
+  quantize; stopped, at once) and names it in the header; OUT, a pattern change sends its program (one a program
+  change asked for is not sent back).
+- test_ux test_midi_out: PC 2 in (and not echoed), a pattern change out, THRU, T1's trig on ch 3 (G4 velocity 64, off
+  after LEN), muted still sending, a long LEN cut by the stop, a loop key on / off, MIDI OUT OFF sending nothing.

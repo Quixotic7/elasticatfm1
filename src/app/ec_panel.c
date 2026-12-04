@@ -796,6 +796,7 @@ static void loop_down(int k, int i, int vel)
         ec_seq_loop_key(&A->seq, A->track, lk, 1);
         A->key_role[k] = R_LOOP_LIVE;
     }
+    ec_mout_key(k, A->track, EC_NOUT_SLICE, lk, key_vel(vel));   /* 0.6.108 O3: out on the track's MIDI OUT */
     ec_liverec_loop(lk, is_slice_m(iv(v, EC_P_MACHINE)), vel);   /* (recording: a trig + the loop position) */
     ec_liverec_key(k, 1);                          /* 0.6.59: its held length on release */
 }
@@ -968,11 +969,13 @@ static void white_up(int k, int i, int vel)
             ec_seq_loop_key(&A->seq, A->track, ec_e5_loop_key(k, i, 0), 0);
         ec_lp_loop_note(i, 0);
         ec_liverec_key(k, 0);
+        ec_mout_key_up(k);                         /* 0.6.108 */
         break;
     case R_PAD:
         ec_seq_slice_pad(&A->seq, A->track, ec_e5_loop_key(k, i, 0), 0, 0);
         ec_lp_loop_note(i, 0);
         ec_liverec_key(k, 0);
+        ec_mout_key_up(k);                         /* 0.6.108 */
         break;
     case R_KB: ec_kb_key(k, 0, 0); break;
     case R_RAZOR: ec_rzui_key(A, i, 0, 0); break;

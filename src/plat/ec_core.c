@@ -61,6 +61,7 @@ static ec_input_t g_in;
 #define MQ 256u                                 /* 0.6.105: the MIDI queues (c_midi_in) */
 static uint32_t g_min[MQ], g_mout[MQ];
 static uint32_t g_min_w, g_min_r, g_mout_w, g_mout_r;
+static uint32_t g_mrt[MQ], g_mrt_w, g_mrt_r;    /* 0.6.108: MIDI out from the audio call (the tracks' notes) */
 static uint8_t g_cc_mw, g_cc_expr;             /* 0.5.0: the last CC 1 / CC 11 */
 
 /* the FM-1's wiring (hal/fm1_input.h FM1_KEYMAP): key id (0..13 matrix button, 14 + n note key n) at (row, column);
@@ -403,6 +404,7 @@ static void c_init(int demo)
     g_cc_mw = g_cc_expr = 0;
     g_min_r = __atomic_load_n(&g_min_w, __ATOMIC_ACQUIRE);   /* 0.6.105: nothing from before the reset */
     g_mout_r = g_mout_w;
+    g_mrt_r = g_mrt_w;
     g_shut = 0;
     flash_load();
     ec_plat_labels_clear();
@@ -479,10 +481,26 @@ void ec_plat_midi_send(uint32_t pkt)
     g_mout[w % MQ] = pkt;
     __atomic_store_n(&g_mout_w, w + 1u, __ATOMIC_RELEASE);
 }
+void ec_plat_midi_send_rt(uint32_t pkt)
+{
+    const uint32_t w = __atomic_load_n(&g_mrt_w, __ATOMIC_RELAXED);
+    if (w - __atomic_load_n(&g_mrt_r, __ATOMIC_ACQUIRE) >= MQ)
+        return;
+    g_mrt[w % MQ] = pkt;
+    __atomic_store_n(&g_mrt_w, w + 1u, __ATOMIC_RELEASE);
+}
 static int c_midi_out_take(uint32_t *pkt)
 {
-    const uint32_t r = __atomic_load_n(&g_mout_r, __ATOMIC_RELAXED);
-    if (!pkt || r == __atomic_load_n(&g_mout_w, __ATOMIC_ACQUIRE))
+    uint32_t r = __atomic_load_n(&g_mrt_r, __ATOMIC_RELAXED);
+    if (!pkt)
+        return 0;
+    if (r != __atomic_load_n(&g_mrt_w, __ATOMIC_ACQUIRE)) {   /* 0.6.108: the audio call's first */
+        *pkt = g_mrt[r % MQ];
+        __atomic_store_n(&g_mrt_r, r + 1u, __ATOMIC_RELEASE);
+        return 1;
+    }
+    r = __atomic_load_n(&g_mout_r, __ATOMIC_RELAXED);
+    if (r == __atomic_load_n(&g_mout_w, __ATOMIC_ACQUIRE))
         return 0;
     *pkt = g_mout[r % MQ];
     __atomic_store_n(&g_mout_r, r + 1u, __ATOMIC_RELEASE);

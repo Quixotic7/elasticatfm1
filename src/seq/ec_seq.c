@@ -116,6 +116,12 @@ static void emit(ec_seq_t *s, const ec_event_t *e)
     if (s->sink.event)
         s->sink.event(s->sink.ctx, e);
 }
+static void note_out(ec_seq_t *s, int t, int kind, int value, float vel, uint64_t len)   /* 0.6.108: MIDI out */
+{
+    if (s->sink.note)
+        s->sink.note(s->sink.ctx, t, kind, value, vel < 0 ? 0 : vel > 1 ? 1 : vel,
+                     (uint32_t)(len > 0x7FFFFFFF ? 0x7FFFFFFF : len));
+}
 
 /* ------------------------------------------------------------------------------------------- holds --- */
 static void hold_min_update(ec_seq_track_t *st)
@@ -304,8 +310,10 @@ static void fire_slices(ec_seq_t *s, int t, const ec_step_t *rec, uint64_t note)
             e.pitch = x;
             e.choke = sm->choke[k - 1];
             e.length = mode == EC_SLICE_ONESHOT ? 0 : (int)(note > 0x7FFFFFFF ? 0x7FFFFFFF : note);
-            if (ec_razor_slice_event(s->proj, t, &e, (int64_t)note))   /* E3: razor range, per-slice settings */
+            if (ec_razor_slice_event(s->proj, t, &e, (int64_t)note)) {   /* E3: razor range, per-slice settings */
                 emit(s, &e);
+                note_out(s, t, EC_NOUT_SLICE, k, e.velocity, note);
+            }
         }
     s->tr[t].fired_slices = slices;
 }
@@ -406,6 +414,23 @@ static void start_slides(ec_seq_t *s, int t, const ec_step_t *rec, int64_t pos)
 
 /* THE step routine (TrackSequencer:enter_step): the step at index idx (pattern pass `pass`) of clock position pos
  * fires now (0.6.0: at its grid boundary shifted by its micro timing) */
+/* 0.6.108: a LOOP / TRIG trig's notes for MIDI out: the step's NOTE (a POLY TRIG chord: each of its notes) */
+static void notes_out(ec_seq_t *s, int t, const ec_step_t *rec, uint64_t note)
+{
+    const float *v = ptr(s, t)->v;
+    const float vel = field(rec, v, EC_P_VELOCITY);
+    float nt[EC_STEP_NOTES];
+    const int n = rec && iv(v, EC_P_TRIG_POLY) == 2 && iv(v, EC_P_MACHINE) == EC_MACH_LOOP_TRIG ? ec_step_notes(rec, nt)
+                                                                                               : 0;
+    const float n0 = field(rec, v, EC_P_NOTE);
+    int k;
+    if (!s->sink.note)
+        return;
+    note_out(s, t, EC_NOUT_NOTE, (int)floorf(n0 + 0.5f), vel, note);
+    for (k = 1; k < n; k++)
+        note_out(s, t, EC_NOUT_NOTE, (int)floorf(n0 + nt[k] - nt[0] + 0.5f), vel, note);
+}
+
 static void enter_step(ec_seq_t *s, int t, int reset, int idx, int pass, int64_t pos)
 {
     ec_seq_track_t *st = &s->tr[t];
@@ -477,6 +502,8 @@ static void enter_step(ec_seq_t *s, int t, int reset, int idx, int pass, int64_t
             start_slides(s, t, rec, pos);
     }
 
+    if (fires && !ghost && (m == EC_MACH_LOOP || m == EC_MACH_LOOP_TRIG))
+        notes_out(s, t, rec, note);               /* 0.6.108 */
     if (m == EC_MACH_LOOP) {
         if (fires && ec_step_locks_region(rec))
             trig_loop_region(s, t, rec, note, (ghost ? EC_TF_GHOST : 0) | (reset ? EC_TF_JUMP : 0));
@@ -542,6 +569,8 @@ static void retrigger_ratchet(ec_seq_t *s, int t)
     const int m = iv(tr->v, EC_P_MACHINE);
     const uint64_t note = note_samples(s, t, rec);
     mod_trig(s, t, rec, note, 0, 0);          /* E4 (retrigger_ratchet's mod_trig) */
+    if ((m == EC_MACH_LOOP || m == EC_MACH_LOOP_TRIG) && !ec_step_is_ghost(rec, tr->v))
+        notes_out(s, t, rec, note);               /* 0.6.108 */
     if (m == EC_MACH_LOOP) {
         ec_event_t e;
         if (!ec_step_is_ghost(rec, tr->v)) {

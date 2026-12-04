@@ -75,7 +75,8 @@ the cards; build only what is approved.
 4. Clock: I4, O1 (shared 24-ppqn timing; the tests feed a clock). Built in 0.6.107 (src/app/ec_mclock.c: AUTO
    follows a clock when present, EXT waits for it, INT ignores it; the project's BPM kept; clock out forwards a
    followed clock, else 24 ppqn from the playhead and free-running while stopped).
-5. Notes out: O2, O3, O4; then I5 / O5.
+5. Notes out: O2, O3, O4; then I5 / O5. Built in 0.6.108 (src/app/ec_mout.c + the sequencer's note sink; program
+   change on CTRL CH both ways).
 6. Later: O6.
 Each step: code, a focused test_ux check, a UX-V2 section, a release.
 

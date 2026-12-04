@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "ec_app.h"
+#include "ec_midi.h"
 #include "ec_projfile.h"
 #include "ec_browse.h"
 #include "ec_fs.h"
@@ -426,7 +427,13 @@ static void sink_params(void *ctx, int t, const ec_track_params_t *p)
 static void sink_process(void *ctx, float *out, int n)
 {
     (void)ctx;
+    ec_mout_process(n);                            /* 0.6.108: MIDI out's note offs */
     ec_dsp_process(A->dsp, out, n);
+}
+static void sink_note(void *ctx, int t, int kind, int value, float vel, uint32_t len)
+{
+    (void)ctx;
+    ec_mout_note(t, kind, value, vel, len);        /* 0.6.108: a trig's note for MIDI out */
 }
 static void sink_sources(void *ctx, int t, float *src)
 {
@@ -1513,6 +1520,7 @@ void ec_app_init(void)
     sink.process = sink_process;
     sink.sources = sink_sources;
     sink.slot = sink_slot;
+    sink.note = sink_note;
     ec_seq_init(&A->seq, &A->proj, &sink, EC_FS);
     ec_dsp_set_tempo(A->dsp, A->proj.bpm);
     ec_e5_init();                                  /* E5 */

@@ -2488,11 +2488,21 @@ static void midi(uint32_t st, int d1, int d2)
 static double g_ck_next;                           /* the fed clock's next tick (ms) */
 static uint64_t g_ck_frames;                       /* frames rendered */
 static int g_ck_out_f8, g_ck_out_fa, g_ck_out_fb, g_ck_out_fc, g_ck_out_spp;
+static int g_mo_on, g_mo_off, g_mo_note = -1, g_mo_vel, g_mo_pc = -1, g_mo_thru;   /* 0.6.108: on MIDI ch 3 */
 static void ck_take(void)
 {
     uint32_t pkt;
     while (C->midi_out_take(&pkt)) {
-        const uint32_t st = pkt >> 8 & 0xFFu;
+        const uint32_t st = pkt >> 8 & 0xFFu, d1 = pkt >> 16 & 0x7Fu, d2 = pkt >> 24 & 0x7Fu;
+        if (st == 0x92 && d2 > 0) {
+            g_mo_on++;
+            g_mo_note = (int)d1;
+            g_mo_vel = (int)d2;
+        }
+        g_mo_off += st == 0x82 || (st == 0x92 && d2 == 0);
+        if (st == 0xCF)
+            g_mo_pc = (int)d1;
+        g_mo_thru += (st == 0x94 || st == 0x84) && d1 == 50;
         g_ck_out_f8 += st == 0xF8;
         g_ck_out_fa += st == 0xFA;
         g_ck_out_fb += st == 0xFB;
@@ -2602,6 +2612,96 @@ static void test_midi_clock(void)
     ck_run(500, 0);
     A->pn.as = keep;
     ec_seq_set_bpm(&A->seq, bpm0);
+    ck_take();
+}
+
+/* 0.6.108: MIDI out (O2 the trigs, O3 live keys, O4 THRU, I5 / O5 program change) */
+static void test_midi_out(void)
+{
+    ec_ptrack_t *t1 = ec_project_track(&A->proj, 0);
+    static ec_ptrack_t keep_t1;
+    const ec_appset_t keep = A->pn.as;
+    const ec_midiset_t keep_m = A->proj.midi;
+    const int pat0 = A->proj.current;
+    int on0;
+    if (A->seq.playing)
+        press(FM1P_B_PLAY, 40);
+    to(EC_CAT_SRC);
+    ec_pn_select_target(0);
+    g_ck_frames = (uint64_t)ms * FM1P_FS / 1000u;
+    A->pn.as.clock_out = 0;
+    ck_run(50, 0);
+    /* I5 / O5: a program change on CTRL CH picks the pattern (not sent back); a pattern change goes out */
+    A->pn.as.prog_chg = EC_PC_INOUT;
+    g_mo_pc = -1;
+    C->midi_in(0xCu | 0xCFu << 8 | 2u << 16);
+    ck_run(20, 0);
+    CHECK(A->proj.current == 2 && g_mo_pc < 0, "PC 2 in: pattern 3 (%d), nothing sent back (%d)", A->proj.current,
+          g_mo_pc);
+    ec_seq_request_pattern(&A->seq, pat0);
+    ck_run(20, 0);
+    CHECK(A->proj.current == pat0 && g_mo_pc == pat0, "a pattern change: PC %d out on CTRL CH (%d)", pat0, g_mo_pc);
+    A->pn.as.prog_chg = EC_PC_OFF;
+    /* O4: THRU */
+    A->pn.as.thru = 1;
+    g_mo_thru = 0;
+    C->midi_in(0x9u | 0x94u << 8 | 50u << 16 | 90u << 24);
+    C->midi_in(0x8u | 0x84u << 8 | 50u << 16);
+    ck_run(10, 0);
+    CHECK(g_mo_thru == 2, "THRU: the note on / off on ch 5 went out (%d)", g_mo_thru);
+    A->pn.as.thru = 0;
+    /* O2: T1 on MIDI OUT 3: its trig goes out (NOTE 7 = G4, VEL 0.5), off after LEN */
+    memcpy(&keep_t1, t1, sizeof keep_t1);
+    t1->v[EC_P_MACHINE] = EC_MACH_LOOP_TRIG;
+    t1->v[EC_P_TRIG_POLY] = 1;
+    memset(t1->steps, 0, sizeof t1->steps);
+    t1->steps[0].trig = 1;
+    ec_step_lock_set(&t1->steps[0], EC_P_NOTE, 7);
+    ec_step_lock_set(&t1->steps[0], EC_P_VELOCITY, 0.5f);
+    A->proj.midi.out_ch[0] = 3;
+    ec_seq_touch(&A->seq, 0);
+    g_mo_on = g_mo_off = 0;
+    ec_pn_play(1);
+    ck_run(400, 0);
+    CHECK(g_mo_on == 1 && g_mo_note == 67 && g_mo_vel == 64, "T1's trig out: %d on, note %d (67), vel %d (64)", g_mo_on,
+          g_mo_note, g_mo_vel);
+    CHECK(g_mo_off == 1, "its note off after LEN (%d)", g_mo_off);
+    t1->v[EC_P_MUTE] = 1;                          /* Q4: muted, it still sends */
+    ec_seq_touch(&A->seq, 0);
+    on0 = g_mo_on;
+    ck_run(2000, 0);
+    CHECK(g_mo_on == on0 + 1, "muted: still sent (%d)", g_mo_on - on0);
+    t1->v[EC_P_MUTE] = 0;
+    ec_pn_play(0);
+    /* a stop sends the offs still due */
+    ec_step_lock_set(&t1->steps[0], EC_P_LENGTH, 16);
+    ec_seq_touch(&A->seq, 0);
+    g_mo_on = g_mo_off = 0;
+    ec_pn_play(1);
+    ck_run(100, 0);
+    CHECK(g_mo_on == 1 && g_mo_off == 0, "LEN 16: on, still held (%d / %d)", g_mo_on, g_mo_off);
+    ec_pn_play(0);
+    ck_run(20, 0);
+    CHECK(g_mo_off == 1, "the stop: its off at once (%d)", g_mo_off);
+    /* O3: a live key on the selected track goes out while held */
+    g_mo_on = g_mo_off = 0;
+    key(0, 0, 1);
+    ck_run(30, 0);
+    CHECK(g_mo_on == 1 && g_mo_off == 0, "a loop key down: out on ch 3 (%d)", g_mo_on);
+    key(0, 0, 0);
+    ck_run(30, 0);
+    CHECK(g_mo_off == 1, "its key up: off (%d)", g_mo_off);
+    A->proj.midi.out_ch[0] = 0;                    /* OFF: nothing */
+    g_mo_on = 0;
+    ec_pn_play(1);
+    ck_run(200, 0);
+    ec_pn_play(0);
+    ck_run(20, 0);
+    CHECK(g_mo_on == 0, "MIDI OUT OFF: nothing sent (%d)", g_mo_on);
+    memcpy(t1, &keep_t1, sizeof keep_t1);
+    ec_seq_touch(&A->seq, 0);
+    A->proj.midi = keep_m;
+    A->pn.as = keep;
     ck_take();
 }
 
@@ -3004,6 +3104,7 @@ int main(int argc, char **argv)
     test_midi_settings();
     test_midi_in();
     test_midi_clock();
+    test_midi_out();
     test_stems();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);

@@ -1386,8 +1386,8 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
 | NOTES IN | OFF / SEL TRK (default: notes play the selected track) / CH 1-6 (each track on its MIDI IN) |
 | CLOCK IN | AUTO (default: follow a MIDI clock when one comes in) / INT (ignore it) / EXT (Start waits for the clock) |
 | CLOCK OUT | OFF (default) / ON (24 ppqn, Start / Stop; a clock coming in goes through) |
-| PROG CHG | OFF (default) / IN / OUT / IN+OUT |
-| THRU | OFF (default) / ON |
+| PROG CHG | OFF (default) / IN (a program change on CTRL CH picks the pattern) / OUT (a pattern change sends one) / IN+OUT |
+| THRU | OFF (default) / ON (the notes and controllers coming in go straight back out) |
 | MIDI CC | OFF / 1 / 11 / 1+11 (the MW and EXPR inputs; default 1+11) |
 | CTRL CH | 1-16 (default 16): transport, K1-K4 and mute / solo by MIDI |
 | BEND RANGE | 1-12, 24 semitones (default 2) |
@@ -1427,6 +1427,19 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
 - **CLOCK OUT ON:** sends 24 ppqn clock with Start / Stop from your tempo (the clock runs on while stopped); while
   following a clock, that clock goes through instead.
 
+### MIDI out (0.6.108)
+
+- **Track notes:** give a track a MIDI OUT channel (LOOP SETUP) and its trigs go out as notes when they play: the
+  step's NOTE (C4 = NOTE 0; a POLY chord sends each note), its velocity, a note off after its LEN, ratchets and trig
+  conditions as heard. SLICE and LOOP tracks send the key MIDI IN uses for that slice (MIDI SLICE, from C3). The
+  track keeps playing its sample: mute it to hear only the MIDI (a muted track still sends). Stop sends every note
+  off still due.
+- **Keys:** the keys you play on the selected track (LOOP ENGINE's loop keys and pads, KEYBOARD) go out on its MIDI
+  OUT channel while held.
+- **Program change:** PROG CHG IN: program 1-64 on CTRL CH picks pattern A1-D16 (as the pattern keys: on the launch
+  quantize, at once when stopped). OUT: a pattern change sends its program on CTRL CH.
+- **THRU:** notes, controllers, bend and pressure coming in go out unchanged.
+
 ### The CC chart (0.6.106)
 
 On a track's channel (CTRL CH: the selected track), each CC moves its param over the whole range. A learned CC
@@ -1451,7 +1464,7 @@ the defaults):
 | Row | Choices |
 |---|---|
 | MIDI IN | OFF / 1-16 (default T1 = 1 .. T6 = 6) |
-| MIDI OUT | OFF (default) / 1-16 |
+| MIDI OUT | OFF (default) / 1-16: the track's trigs and its keys go out as notes on this channel (0.6.108) |
 | MIDI SLICE | 16 WHT (default) / 32 WHT / 16 CHR / 32 CHR: SLICE and LOOP tracks, the keys from C3 up that play slices or loop positions (WHT white keys only, CHR every key) |
 
 

@@ -19,4 +19,14 @@ void ec_mclock_tick(void);          /* the panel's tick, after the input */
 int ec_mclock_ext(void);            /* 1: the tempo follows a MIDI clock (the header says EXT) */
 double ec_mclock_bpm(void);         /* the tempo heard (the clock's, or the sequencer's) */
 
+/* 0.6.108: MIDI out (ec_mout.c) */
+void ec_mout_init(void);
+int ec_mout_note_of(int t, int kind, int value);   /* the MIDI note of an EC_NOUT_* on track t, -1 none */
+void ec_mout_note(int t, int kind, int value, float vel, uint32_t len);   /* the audio call: a trig fired */
+void ec_mout_process(int frames);   /* the audio call: before its next frames (the note offs due) */
+void ec_mout_key(int k, int t, int kind, int value, float vel);   /* panel key k plays (track t) */
+void ec_mout_key_up(int k);
+void ec_mout_pc_in(int idx);        /* a program change in asked for pattern idx (not sent back out) */
+void ec_mout_tick(void);
+
 #endif

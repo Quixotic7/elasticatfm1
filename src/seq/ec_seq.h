@@ -33,7 +33,13 @@ typedef struct {
     /* 0.6.0: the pool slot (1-based) the track's engine plays changed: a trig with an EC_P_SLOT lock plays that
      * slot's sample (it stays until a trig without one, or a stop, gives the track's own slot back). NULL: none */
     void (*slot)(void *ctx, int track, int slot);
+    /* 0.6.108: a trig's note for MIDI out (inside ec_seq_render, as it fires: trig conditions passed, ghosts and
+     * slices muted in the slice program left out, each ratchet hit again): kind EC_NOUT_NOTE = value semitones from
+     * C4 (the step's NOTE, a chord's notes each), EC_NOUT_SLICE = slice / loop key 1..32; vel 0..1; len samples (the
+     * step's LEN). NULL: none */
+    void (*note)(void *ctx, int track, int kind, int value, float vel, uint32_t len);
 } ec_seq_sink_t;
+enum { EC_NOUT_NOTE, EC_NOUT_SLICE };
 
 typedef struct {
     int64_t position;              /* last fired 0-based clock step position; -1 = not primed */

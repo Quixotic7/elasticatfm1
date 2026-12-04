@@ -64,6 +64,7 @@ void ec_midi_init(void)
         ec_dsp_bend(A->dsp, t, 0);
     }
     ec_mclock_init();
+    ec_mout_init();
 }
 
 float ec_midi_at(int t) { return t >= 0 && t < EC_NTRACK ? g_at[t] : 0; }
@@ -446,6 +447,8 @@ static void packet(uint32_t pkt)
               d2 = (int)(pkt >> 24 & 0x7Fu), ch = st & 15;
     unsigned m;
     int sel, t;
+    if (ec_as->thru && cin >= 0x8 && cin <= 0xE && (st & 0xF0) == cin << 4)
+        ec_plat_midi_send(pkt);                    /* 0.6.108 O4: THRU, the channel messages as they came */
     switch (cin) {
     case 0x4:
     case 0x7: {                                    /* SysEx: 3 bytes on / 3 ending */
@@ -501,6 +504,17 @@ static void packet(uint32_t pkt)
                 }
         }
         break;
+    case 0xC0:                                     /* 0.6.108 I5: a program change on CTRL CH = a pattern */
+        if (ch == ec_as->ctrl_ch - 1 && (ec_as->prog_chg == EC_PC_IN || ec_as->prog_chg == EC_PC_INOUT) &&
+            d1 < EC_NPAT) {
+            char b[8];
+            ec_mout_pc_in(d1);
+            ec_seq_request_pattern(&A->seq, d1);   /* (the launch quantize, as the pattern keys; stopped: at once) */
+            snprintf(b, sizeof b, "%c%d", 'A' + d1 / 16, d1 % 16 + 1);
+            ec_app_message(b);
+            ec_app_mark_dirty();
+        }
+        break;
     case 0xD0:                                     /* channel pressure: the matrix's AT */
         m = targets(ch, &sel);
         for (t = 0; t < EC_NTRACK; t++)
@@ -552,4 +566,5 @@ void ec_midi_tick(void)
     }
     feedback();
     ec_mclock_tick();                              /* 0.6.107 */
+    ec_mout_tick();                                /* 0.6.108 */
 }

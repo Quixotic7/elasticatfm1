@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "ec_app.h"
+#include "ec_midi.h"
 #include "ec_holdmenu.h"
 
 #define A (&ec_app)
@@ -280,6 +281,7 @@ void ec_kb_key(int k, int down, int vel)
         }
         if (P->kb_held >> k & 1u) {
             P->kb_held &= ~(1u << k);
+            ec_mout_key_up(k);                     /* 0.6.108 O3 */
             if (slice && P->kb_slice[k] > 0)       /* 0.6.81: the slice this key started (not the one picked now) */
                 ec_seq_slice_pad(&A->seq, A->track, P->kb_slice[k], 0, 0);
             else if (P->kb_voice[k] > 0) {         /* 0.6.82: a chord key's own voice */
@@ -335,6 +337,7 @@ void ec_kb_key(int k, int down, int vel)
             P->kb_semis[k] = 0;
             P->kb_slice[k] = (int8_t)s;
             ec_seq_keyboard(&A->seq, A->track, 0, 1, (float)vel / 127.0f);   /* heard */
+            ec_mout_key(k, A->track, EC_NOUT_SLICE, s, (float)vel / 127.0f);   /* 0.6.108 O3 */
             if (entry)
                 enter_step(0, s, vel);
             else {
@@ -360,6 +363,8 @@ void ec_kb_key(int k, int down, int vel)
             ec_seq_chord_key(&A->seq, A->track, P->kb_voice[k], (float)semis, 1, (float)vel / 127.0f);
         } else
             ec_seq_keyboard(&A->seq, A->track, (float)semis, 1, (float)vel / 127.0f);
+        ec_mout_key(k, A->track, slice ? EC_NOUT_SLICE : EC_NOUT_NOTE,
+                    slice ? clampi(iv(v, EC_P_SLICE_INDEX), 1, 32) : semis, (float)vel / 127.0f);   /* 0.6.108 O3 */
         if (entry)
             enter_step(semis, slice ? clampi(iv(v, EC_P_SLICE_INDEX), 1, 32) : 0, vel);
         else {                                     /* live REC: the note (pitch, velocity, slice) */

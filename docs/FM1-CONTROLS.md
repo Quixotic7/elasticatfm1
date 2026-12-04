@@ -1384,8 +1384,8 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
 | Row | Choices |
 |---|---|
 | NOTES IN | OFF / SEL TRK (default: notes play the selected track) / CH 1-6 (each track on its MIDI IN) |
-| CLOCK IN | AUTO (default) / INT / EXT |
-| CLOCK OUT | OFF (default) / ON |
+| CLOCK IN | AUTO (default: follow a MIDI clock when one comes in) / INT (ignore it) / EXT (Start waits for the clock) |
+| CLOCK OUT | OFF (default) / ON (24 ppqn, Start / Stop; a clock coming in goes through) |
 | PROG CHG | OFF (default) / IN / OUT / IN+OUT |
 | THRU | OFF (default) / ON |
 | MIDI CC | OFF / 1 / 11 / 1+11 (the MW and EXPR inputs; default 1+11) |
@@ -1415,6 +1415,17 @@ MIDI (0.6.104, docs/MIDI-LANES-PLAN.md; the rows are kept now and take effect as
   Start / Continue / Stop and MMC Play / Stop / Record work the transport.
 - After a controller has sent CC 70-73, K1-K4's values are sent back on CTRL CH whenever the page, mode or track
   changes.
+
+### MIDI clock (0.6.107)
+
+- **CLOCK IN AUTO:** when a MIDI clock comes in, the tempo follows it (the header shows **EXT**, SHIFT's BPM reads
+  EXT with the clock's tempo). Start / Continue begin on the clock's next tick and stay locked to it. Your own BPM is
+  kept and comes back when the clock stops. With no clock, Start just plays.
+- **EXT:** the same, but Start always waits for the clock. **INT:** the clock is ignored (Start / Stop still play
+  and stop).
+- **Song Position** (sent while stopped) sets where Continue starts. Stop goes back to the top, like PLAY.
+- **CLOCK OUT ON:** sends 24 ppqn clock with Start / Stop from your tempo (the clock runs on while stopped); while
+  following a clock, that clock goes through instead.
 
 ### The CC chart (0.6.106)
 

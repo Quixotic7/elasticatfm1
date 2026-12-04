@@ -13,7 +13,8 @@
  * Control: CC 7 VOL and CC 10 PAN, channel pressure (AT), pitch bend (BEND RANGE) on the tracks reached; on CTRL CH
  * CC 115 PLAY / STOP, 116 REC, 117 CAPTURE (a value >= 64 = a press), 70-73 K1-K4 of the page on screen (pick-up;
  * once one has come in, the four values go out on CTRL CH when K1-K4 change meaning), 50-55 mute T1-T6, 56-61
- * solo (>= 64 on); Start / Continue / Stop and MMC Play / Stop / Record work the transport; CC 120 / 123 let every
+ * solo (>= 64 on); Start / Continue / Stop (0.6.107: with the clock, ec_mclock.c) and MMC Play / Stop / Record
+ * work the transport; CC 120 / 123 let every
  * note on the channel go. */
 #include <math.h>
 #include <stdio.h>
@@ -62,6 +63,7 @@ void ec_midi_init(void)
         g_at[t] = g_bend[t] = 0;
         ec_dsp_bend(A->dsp, t, 0);
     }
+    ec_mclock_init();
 }
 
 float ec_midi_at(int t) { return t >= 0 && t < EC_NTRACK ? g_at[t] : 0; }
@@ -457,11 +459,12 @@ static void packet(uint32_t pkt)
         sysex_bytes(b, cin == 0x5 ? 1 : 2, 1);
         return;
     }
-    case 0xF:                                      /* realtime */
-        if (st == 0xFA || st == 0xFB)
-            ec_pn_play(1);
-        else if (st == 0xFC)
-            ec_pn_play(0);
+    case 0xF:                                      /* realtime: 0.6.107 the clock and the transport (ec_mclock.c) */
+        ec_mclock_rt(st);
+        return;
+    case 0x3:                                      /* 0.6.107: Song Position */
+        if (st == 0xF2)
+            ec_mclock_spp(d1 | d2 << 7);
         return;
     default: break;
     }
@@ -548,4 +551,5 @@ void ec_midi_tick(void)
                 release(i);
     }
     feedback();
+    ec_mclock_tick();                              /* 0.6.107 */
 }

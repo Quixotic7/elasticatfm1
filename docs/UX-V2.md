@@ -1914,3 +1914,26 @@ redistributes); CROSSFADER capture takes the values that differ from their defau
   record loads with its values and none learned.
 - test_ux: CC 74 sets T1's CUTOFF 0 .. 127, GRAIN's CC 22 / 23, DELAY's CC 106 / 110, LEARN (K1 turned, CC 30) and
   RESET MIDI; test_v61ux: a version-2 record.
+
+## 102. 0.6.107: MIDI clock in and out (owner, 2026-12-03)
+
+- Step 4 (I4, O1). CLOCK IN AUTO (default): while a 24 ppqn clock comes in (a tick in the last 300 ms) the tempo
+  follows it, stopped too; a Start or Continue waits for the next tick and the playhead then stays on the tick count
+  (the tempo heard = the ticks' spacing over two beats, smoothed, plus up to 8 % to close any gap). With no clock
+  coming in a Start plays at once (as 0.6.105), and ticks that follow lock to it. EXT: a Start always waits for a
+  tick. INT: ticks are ignored; Start / Continue / Stop still work PLAY.
+- The project's BPM is not touched: BPM edits (SHIFT + SEL, a pattern's BPM) go to the project and are heard again
+  when the clock goes (stopped: 300 ms without a tick; playing: the last tempo stays until the stop). The header's
+  right side says EXT instead of the pattern (a held step and a queued pattern still win); SHIFT's and F3's BPM read
+  EXT with the clock's tempo.
+- Song Position (stopped) sets where the next Continue starts (ec_seq_locate: each track on its step there, a step
+  on that very boundary fires as the clock starts). Stop stops as PLAY does (back to the top), so a Continue with no
+  Song Position before it starts from the top.
+- CLOCK OUT ON: following a clock, its ticks, Start / Continue / Stop and Song Position go out as they came in. Else
+  the internal clock goes out: Start with the first tick on PLAY, 24 ppqn on the playhead (no burst after a stall),
+  Stop on the stop, and the ticks run on at the BPM while stopped. (A resume from a position sends Song Position +
+  Continue.)
+- test_ux test_midi_clock: a fed clock at 100 BPM followed stopped (the project's 120 kept), Start, the playhead on
+  the ticks after 4 s, a change to 130 followed and locked, the clock gone = 120 again, SPP 6 + Continue from beat
+  1.5, INT ignoring ticks, clock out's Start / 49 ticks / Stop / 48 ticks a second stopped, and AUTO forwarding every
+  tick.

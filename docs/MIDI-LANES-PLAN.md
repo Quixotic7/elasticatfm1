@@ -72,7 +72,9 @@ the cards; build only what is approved.
    I1-I3, I6-I8, I10, I11 built in 0.6.105 (I8's values out once a controller has sent CC 70-73).
    I9 + MIDI LEARN + LEARNED + RESET MIDI built in 0.6.106 (LEARN: MIDI LEARN ON, turn a knob, then a CC within 3 s:
    the FM-1's knobs can't be held).
-4. Clock: I4, O1 (shared 24-ppqn timing; the tests feed a clock).
+4. Clock: I4, O1 (shared 24-ppqn timing; the tests feed a clock). Built in 0.6.107 (src/app/ec_mclock.c: AUTO
+   follows a clock when present, EXT waits for it, INT ignores it; the project's BPM kept; clock out forwards a
+   followed clock, else 24 ppqn from the playhead and free-running while stopped).
 5. Notes out: O2, O3, O4; then I5 / O5.
 6. Later: O6.
 Each step: code, a focused test_ux check, a UX-V2 section, a release.

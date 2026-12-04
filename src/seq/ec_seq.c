@@ -1023,9 +1023,23 @@ void ec_seq_init(ec_seq_t *s, ec_project_t *proj, const ec_seq_sink_t *sink, dou
     }
 }
 
-void ec_seq_start(ec_seq_t *s)
+/* a loop track with no trigs at all drones from the start (start_sequence's note_on) */
+static void drones(ec_seq_t *s)
 {
     int t;
+    for (t = 0; t < EC_NTRACK; t++) {
+        const int m = machine_of(s, t);
+        if (m == EC_MACH_LOOP && !ec_track_has_trigs(ptr(s, t))) {
+            ec_event_t e = ev0(EC_EV_NOTE_ON, t);
+            e.length = 0;
+            emit(s, &e);
+            mod_trig(s, t, 0, 0, 1, 1);           /* E4: the droning start counts as one note */
+        }
+    }
+}
+
+void ec_seq_start(ec_seq_t *s)
+{
     ec_event_t e;
     s->start_at = NEVER;                          /* (an armed start is replaced) */
     s->ci_n = 0;
@@ -1041,9 +1055,13 @@ void ec_seq_start(ec_seq_t *s)
         e.value = 1;
         emit(s, &e);
         global_rederive(s);
+        if (s->located) {                         /* 0.6.107: from a Song Position: a fresh start there */
+            s->located = 0;
+            drones(s);
+        }
         return;
     }
-    s->bpm = s->proj->bpm;
+    s->bpm = s->ext_bpm > 0 ? s->ext_bpm : s->proj->bpm;   /* 0.6.107: a followed clock's tempo */
     e = ev0(EC_EV_TEMPO, -1);
     e.value = (float)s->bpm;
     emit(s, &e);
@@ -1052,16 +1070,7 @@ void ec_seq_start(ec_seq_t *s)
     s->sample_base = s->now;
     s->song_base = 0;
     restart_clock(s);
-    /* a loop track with no trigs at all drones from the start (start_sequence's note_on) */
-    for (t = 0; t < EC_NTRACK; t++) {
-        const int m = machine_of(s, t);
-        if (m == EC_MACH_LOOP && !ec_track_has_trigs(ptr(s, t))) {
-            e = ev0(EC_EV_NOTE_ON, t);
-            e.length = 0;
-            emit(s, &e);
-            mod_trig(s, t, 0, 0, 1, 1);           /* E4: the droning start counts as one note */
-        }
-    }
+    drones(s);
 }
 
 void ec_seq_pause(ec_seq_t *s)
@@ -1083,6 +1092,7 @@ void ec_seq_stop(ec_seq_t *s)
     ec_event_t e;
     s->playing = 0;
     s->paused = 0;
+    s->located = 0;
     s->start_at = NEVER;                          /* 0.6.0: an armed start is cancelled */
     s->ci_n = 0;
     s->song_base = 0;
@@ -1125,7 +1135,10 @@ void ec_seq_count_in(ec_seq_t *s, int beats)
     if (s->playing)
         return;
     s->ci_n = beats;
-    s->ci_spb = 60.0 * s->fs / (s->proj->bpm > 1.0f ? s->proj->bpm : 1.0f);
+    {
+        const double b = s->ext_bpm > 0 ? s->ext_bpm : s->proj->bpm;
+        s->ci_spb = 60.0 * s->fs / (b > 1.0 ? b : 1.0);
+    }
     s->ci_t0 = s->now;
     s->start_at = s->now + (uint64_t)llround(beats * s->ci_spb);
 }
@@ -1209,23 +1222,84 @@ void ec_seq_toggle(ec_seq_t *s)
         ec_seq_start(s);
 }
 
-void ec_seq_set_bpm(ec_seq_t *s, float bpm)
+static void tempo_to(ec_seq_t *s, double bpm)
 {
     ec_event_t e;
-    if (bpm < 20)
-        bpm = 20;
-    if (bpm > 300)
-        bpm = 300;
     if (s->playing) {
         s->beat_base = ec_seq_beats(s);
         s->sample_base = s->now;
     }
     s->bpm = bpm;
+    e = ev0(EC_EV_TEMPO, -1);
+    e.value = (float)bpm;
+    emit(s, &e);
+}
+
+void ec_seq_set_bpm(ec_seq_t *s, float bpm)
+{
+    if (bpm < 20)
+        bpm = 20;
+    if (bpm > 300)
+        bpm = 300;
     s->proj->bpm = bpm;
     ec_e5_bpm_changed(s->proj, bpm);               /* E5: per-pattern BPM */
-    e = ev0(EC_EV_TEMPO, -1);
-    e.value = bpm;
-    emit(s, &e);
+    if (s->ext_bpm > 0)                            /* 0.6.107: a followed clock keeps the tempo heard */
+        return;
+    tempo_to(s, bpm);
+}
+
+/* 0.6.107: MIDI clock in */
+void ec_seq_follow(ec_seq_t *s, double bpm)
+{
+    if (bpm <= 0) {
+        if (s->ext_bpm > 0) {
+            s->ext_bpm = 0;
+            tempo_to(s, s->proj->bpm);
+        }
+        return;
+    }
+    s->ext_bpm = bpm < 20 ? 20 : bpm > 300 ? 300 : bpm;
+    if (fabs(s->ext_bpm - s->bpm) > 1e-4)
+        tempo_to(s, s->ext_bpm);
+}
+
+void ec_seq_locate(ec_seq_t *s, double beats)
+{
+    int t;
+    if (s->playing)
+        return;
+    s->start_at = NEVER;
+    s->ci_n = 0;
+    s->pending = s->temp_return = -1;
+    s->song_base = 0;
+    if (beats <= 1e-9) {                           /* from the top: as a stop leaves it */
+        s->paused = 0;
+        s->located = 0;
+        for (t = 0; t < EC_NTRACK; t++)
+            reset_track(s, t);
+        return;
+    }
+    s->paused = 1;                                 /* ec_seq_start resumes from here */
+    s->located = 1;
+    s->paused_beats = beats;
+    s->beat_base = beats;
+    for (t = 0; t < EC_NTRACK; t++) {
+        ec_seq_track_t *st = &s->tr[t];
+        int64_t p;
+        reset_track(s, t);
+        st->org_beats = st->org_pos = 0;
+        st->org_bps = bps(s, t);
+        p = ec_seq_position_at(s, t, beats);
+        if (p > 0 && beats - ec_seq_boundary_beats(s, t, p) < 1e-6) {
+            anchor(s, t, p - 1);                   /* on a boundary: that step fires as the clock starts */
+            st->fpos = p;
+        } else {
+            anchor(s, t, p < 0 ? 0 : p);
+            st->fpos = (p < 0 ? 0 : p) + 1;
+        }
+        st->fire_reset = 1;
+    }
+    global_rederive(s);
 }
 
 void ec_seq_param_edited(ec_seq_t *s, int t, int id)

@@ -7,6 +7,7 @@
 
 #include "ec_gfx.h"
 #include "ec_loader.h"
+#include "ec_midi.h"
 #include "ec_scr_e5.h"
 #include "ec_scr_ux.h"
 #include "ec_ui_kit.h"
@@ -34,9 +35,12 @@ static void shift_map(const ec_app_t *a)
     int i;
     R(EC_C_BG, 0, 0, W, 76);                         /* down to the cells' top rule (y 76) */
     ec_screens_header(a, "SHIFT", 0, "");
-    snprintf(bpm, sizeof bpm, "%.1f", (double)a->proj.bpm);   /* the mock's 120.0: the tenths SELECT sets */
+    {   /* the mock's 120.0: the tenths SELECT sets (0.6.107: following a MIDI clock, its tempo, labelled EXT) */
+        const int ext = a == &ec_app && ec_mclock_ext();
+        snprintf(bpm, sizeof bpm, "%.1f", ext ? ec_mclock_bpm() : (double)a->proj.bpm);
+        T(EC_C_L8, ext ? "EXT" : "BPM", 3, 14, EC_AL_LEFT);
+    }
     snprintf(sw, sizeof sw, "%d", (int)floorf(a->proj.swing + 0.5f));
-    T(EC_C_L8, "BPM", 3, 14, EC_AL_LEFT);
     ec_gfx_text_al(3, 21, bpm, 3, EC_C_L15, EC_AL_LEFT);
     T(EC_C_L8, "SWING", W - 3, 14, EC_AL_RIGHT);
     ec_gfx_text_al(W - 3, 21, sw, 3, EC_C_L15, EC_AL_RIGHT);
@@ -160,8 +164,11 @@ static void f3_screen(const ec_app_t *a)
     int i;
     ec_screens_header(a, "F3", 1, "");
     /* tempo (SELECT) and swing (ALGORITHM) */
-    snprintf(b, sizeof b, "%.1f", (double)a->proj.bpm);   /* 0.6.14 (owner): always one decimal */
-    T(EC_C_L8, "BPM", 3, 13, EC_AL_LEFT);
+    {   /* 0.6.14 (owner): always one decimal (0.6.107: following a MIDI clock, its tempo, labelled EXT) */
+        const int ext = a == &ec_app && ec_mclock_ext();
+        snprintf(b, sizeof b, "%.1f", ext ? ec_mclock_bpm() : (double)a->proj.bpm);
+        T(EC_C_L8, ext ? "EXT" : "BPM", 3, 13, EC_AL_LEFT);
+    }
     ec_gfx_text_al(3, 20, b, 3, EC_C_L15, EC_AL_LEFT);
     T(EC_C_L8, "SWNG", 64, 13, EC_AL_LEFT);
     snprintf(b, sizeof b, "%d%%", (int)floorf(a->proj.swing + 0.5f));

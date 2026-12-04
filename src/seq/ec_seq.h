@@ -103,6 +103,8 @@ typedef struct {
     uint64_t sample_base;
     double paused_beats;
     double bpm;                    /* the tempo the clock runs at */
+    double ext_bpm;                /* 0.6.107: MIDI clock in: the tempo followed (0: the project's) */
+    int located;                   /* 0.6.107: paused by ec_seq_locate (the resume is a start: the drones) */
     int64_t global_cycle;
     int global_pos;                /* 0-based position in the global length */
     int fill_held, fill_latched;
@@ -133,6 +135,11 @@ void ec_seq_stop(ec_seq_t *s);             /* stop + reset to step 1 (twice: pan
 void ec_seq_toggle(ec_seq_t *s);           /* PLAY: start / pause / resume */
 void ec_seq_set_bpm(ec_seq_t *s, float bpm);
 double ec_seq_beats(const ec_seq_t *s);    /* the clock now (frozen while paused) */
+/* 0.6.107: MIDI clock in. Follow an outside tempo (BPM edits still go to the project, unheard while followed);
+ * 0: back to the project's BPM */
+void ec_seq_follow(ec_seq_t *s, double bpm);
+/* 0.6.107: Song Position: stopped or paused, the next ec_seq_start resumes from `beats` (0: from the top) */
+void ec_seq_locate(ec_seq_t *s, double beats);
 
 /* patterns: switch to idx under the project's quantization (stopped: at once) */
 void ec_seq_request_pattern(ec_seq_t *s, int idx);

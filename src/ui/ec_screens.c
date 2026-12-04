@@ -9,6 +9,7 @@
 #include "ec_browse.h"
 #include "ec_gfx.h"
 #include "ec_loader.h"
+#include "ec_midi.h"
 #include "ec_mtx.h"
 #include "ec_scr_e5.h"
 #include "ec_screens.h"
@@ -143,6 +144,8 @@ static void right_info(const ec_app_t *a, char *out, size_t cap)
         snprintf(out, cap, "S%02d", hs + 1);
     else if (a->seq.pending >= 0)
         snprintf(out, cap, "P%02d>%02d", a->proj.current + 1, a->seq.pending + 1);
+    else if (a == &ec_app && ec_mclock_ext())     /* 0.6.107: the tempo follows a MIDI clock */
+        snprintf(out, cap, "EXT");
     else
         snprintf(out, cap, "P%02d", a->proj.current + 1);
 }

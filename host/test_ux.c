@@ -2484,6 +2484,127 @@ static void midi(uint32_t st, int d1, int d2)
     C->midi_in(((st >> 4) & 15u) | st << 8 | (uint32_t)d1 << 16 | (uint32_t)d2 << 24);
     run(3);
 }
+/* 0.6.107: MIDI clock (I4 in, O1 out): a 24 ppqn clock fed by the ms, the audio rendered alongside */
+static double g_ck_next;                           /* the fed clock's next tick (ms) */
+static uint64_t g_ck_frames;                       /* frames rendered */
+static int g_ck_out_f8, g_ck_out_fa, g_ck_out_fb, g_ck_out_fc, g_ck_out_spp;
+static void ck_take(void)
+{
+    uint32_t pkt;
+    while (C->midi_out_take(&pkt)) {
+        const uint32_t st = pkt >> 8 & 0xFFu;
+        g_ck_out_f8 += st == 0xF8;
+        g_ck_out_fa += st == 0xFA;
+        g_ck_out_fb += st == 0xFB;
+        g_ck_out_fc += st == 0xFC;
+        g_ck_out_spp += st == 0xF2;
+    }
+}
+static int ck_run(int dur, double bpm)             /* bpm 0: no clock; returns the ticks sent */
+{
+    int16_t out[FM1P_BLOCK * 2];
+    int i, sent = 0;
+    for (i = 0; i < dur; i++) {
+        while (bpm > 0 && g_ck_next <= (double)ms) {
+            C->midi_in(0xFu | 0xF8u << 8);
+            g_ck_next += 60000.0 / (bpm * 24.0);
+            sent++;
+        }
+        if (bpm <= 0)
+            g_ck_next = (double)ms;
+        ec_fs_native_pump();
+        C->tick(ms++);
+        if (ms % 15 == 0)
+            C->frame();
+        while (g_ck_frames < (uint64_t)ms * FM1P_FS / 1000u) {
+            C->audio(out, FM1P_BLOCK);
+            g_ck_frames += FM1P_BLOCK;
+        }
+        ck_take();
+    }
+    return sent;
+}
+static void test_midi_clock(void)
+{
+    const ec_appset_t keep = A->pn.as;
+    const float bpm0 = A->proj.bpm;
+    int sent;
+    double b;
+    if (A->seq.playing)
+        press(FM1P_B_PLAY, 40);
+    to(EC_CAT_FILT);
+    g_ck_frames = (uint64_t)ms * FM1P_FS / 1000u;
+    g_ck_next = ms;
+    A->pn.as.clock_in = EC_CLK_AUTO;
+    A->pn.as.clock_out = 0;
+    ec_seq_set_bpm(&A->seq, 120);
+    /* AUTO: the tempo follows the ticks, stopped too; the project keeps its BPM; the header says EXT */
+    ck_run(2000, 100);
+    CHECK(ec_mclock_ext(), "AUTO: a clock coming in is followed");
+    CHECK(fabs(A->seq.bpm - 100) < 0.5 && fabsf(A->proj.bpm - 120) < 0.01f, "the tempo heard %.2f (100), the project's %.1f",
+          A->seq.bpm, (double)A->proj.bpm);
+    /* Start: on the next tick, the playhead then on the tick count */
+    C->midi_in(0xFu | 0xFAu << 8);
+    sent = ck_run(4000, 100);
+    CHECK(A->seq.playing, "Start: playing");
+    b = ec_seq_beats(&A->seq);
+    CHECK(fabs(b - (sent - 1) / 24.0) < 0.1, "4 s at 100: the playhead %.3f beats, the ticks %.3f", b, (sent - 1) / 24.0);
+    /* a tempo change: followed, and the playhead stays on the ticks */
+    sent += ck_run(4000, 130);
+    b = ec_seq_beats(&A->seq);
+    CHECK(fabs(A->seq.bpm - 130) < 2.0, "130 BPM followed (%.2f)", A->seq.bpm);
+    CHECK(fabs(b - (sent - 1) / 24.0) < 0.1, "after the change: the playhead %.3f, the ticks %.3f", b, (sent - 1) / 24.0);
+    /* Stop, the clock goes: back to the project's BPM */
+    C->midi_in(0xFu | 0xFCu << 8);
+    ck_run(10, 130);
+    CHECK(!A->seq.playing, "Stop: stopped");
+    ck_run(500, 0);
+    CHECK(!ec_mclock_ext() && fabs(A->seq.bpm - 120) < 0.01, "the clock gone: the project's tempo (%.2f)", A->seq.bpm);
+    /* Song Position + Continue: from that position (6 16ths = 1.5 beats) */
+    ck_run(1000, 120);
+    C->midi_in(0x3u | 0xF2u << 8 | 6u << 16);
+    C->midi_in(0xFu | 0xFBu << 8);
+    ck_run(2, 120);
+    b = ec_seq_beats(&A->seq);
+    CHECK(A->seq.playing && b >= 1.5 - 1e-6 && b < 1.5 + 0.1, "SPP 6 + Continue: from beat 1.5 (%.3f)", b);
+    sent = ck_run(2000, 120);
+    b = ec_seq_beats(&A->seq);
+    CHECK(fabs(b - (1.5 + sent / 24.0)) < 0.1, "after the Continue: the playhead %.3f, the ticks %.3f", b,
+          1.5 + sent / 24.0);
+    C->midi_in(0xFu | 0xFCu << 8);
+    ck_run(500, 0);
+    /* INT: the ticks are not followed; Start still plays */
+    A->pn.as.clock_in = EC_CLK_INT;
+    ck_run(1000, 90);
+    CHECK(!ec_mclock_ext() && fabs(A->seq.bpm - 120) < 0.01, "INT: the ticks ignored (%.2f)", A->seq.bpm);
+    C->midi_in(0xFu | 0xFAu << 8);
+    ck_run(5, 90);
+    CHECK(A->seq.playing, "INT: Start plays");
+    C->midi_in(0xFu | 0xFCu << 8);
+    ck_run(500, 0);
+    /* O1: clock out on the internal clock: Start, 24 ppqn, Stop, and the ticks run on stopped */
+    A->pn.as.clock_out = 1;
+    ck_run(20, 0);
+    g_ck_out_f8 = g_ck_out_fa = g_ck_out_fb = g_ck_out_fc = g_ck_out_spp = 0;
+    ec_pn_play(1);
+    ck_run(1000, 0);
+    CHECK(g_ck_out_fa == 1 && g_ck_out_f8 >= 47 && g_ck_out_f8 <= 51, "PLAY: Start + %d ticks in 1 s at 120 (49)", g_ck_out_f8);
+    ec_pn_play(0);
+    g_ck_out_f8 = 0;
+    ck_run(1000, 0);
+    CHECK(g_ck_out_fc == 1 && g_ck_out_f8 >= 46 && g_ck_out_f8 <= 50, "stopped: Stop, then %d ticks a second (48)", g_ck_out_f8);
+    /* following a clock: it goes out as it came */
+    A->pn.as.clock_in = EC_CLK_AUTO;
+    ck_run(300, 0);
+    g_ck_out_f8 = 0;
+    sent = ck_run(1000, 110);
+    CHECK(g_ck_out_f8 == sent, "AUTO + CLOCK OUT: the ticks go through (%d of %d)", g_ck_out_f8, sent);
+    ck_run(500, 0);
+    A->pn.as = keep;
+    ec_seq_set_bpm(&A->seq, bpm0);
+    ck_take();
+}
+
 static void test_midi_in(void)
 {
     ec_ptrack_t *t1 = ec_project_track(&A->proj, 0), *t2 = ec_project_track(&A->proj, 1),
@@ -2882,6 +3003,7 @@ int main(int argc, char **argv)
     test_lanes();
     test_midi_settings();
     test_midi_in();
+    test_midi_clock();
     test_stems();
     C->shutdown();
     printf("test_ux: %d checks, %d failed\n", checks, fails);
